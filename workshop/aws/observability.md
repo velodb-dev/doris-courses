@@ -2,7 +2,8 @@
 
 The image pipeline accepts `obs-main`, optionally with `obs-local-model`.
 The combined English selection has passed the independent and three-learner
-acceptance described below. Other selections need their own evidence.
+acceptance below, plus the [macOS acceptance with one client](#external-client-acceptance-2026-11-18).
+Other selections need their own evidence.
 
 ## Current acceptance
 
@@ -46,7 +47,7 @@ attempt received a truncated Grafana JavaScript asset; its cause remains
 unresolved, so external-client delivery is not qualified by this round.
 First-password-change and MFA UI, natural session expiry, long idle periods,
 translated/schema-v2 content, other selections, browsers, Regions, instance
-types and larger classrooms remain outside this acceptance. Litefuse also sets
+types and larger classrooms were outside that 2026-11-13 round. Litefuse also sets
 a PostHog analytics cookie on the parent site domain; analytics privacy and
 isolation were not certified. Mailpit's temporary inbox can reset on restart;
 the full alert cycle was captured before the restart.
@@ -70,6 +71,53 @@ command ended Failed at 10:02 UTC. This does not extend external-client
 qualification. See the [current support record](support.md#dual-course-validation)
 for the network/sign-in failures and overdue cleanup. The earlier three-learner
 AWS-hosted acceptance above retains its original scope.
+
+## External client acceptance: 2026-11-18
+
+One fresh clone of the retained release passed 29 initial checks and the complete
+English schema-v1 `obs-main` plus `obs-local-model` selection. An original course
+command completed all 17 Notebooks and 148 code cells with zero cell errors and
+all six browser checkpoints. macOS Chromium 153, using normal TLS and HTTP/1.1
+through the operator's proxy, passed all 14 browser checks, hosted first-password
+change and all six assigned origins. Grafana's actual `admin/admin` login,
+initial Skip and Discover input were checked before this accepted command.
+
+The browser checks covered native Notebook save/download/restart/reconnect,
+terminal execution, FE profiles, saved Discover/trace/dashboard actions, actual
+Grafana Live frames, simulated and local Qwen generation views, and seven alert
+emails. During the original CPU load, CPU measured 99.87%, the original browser
+kernel returned SQL 42 and the entry returned HTTP 200. The telemetry check
+observed application-generated payloads and exercised native `sendBeacon`,
+`fetch` and `XMLHttpRequest` with one unchanged captured payload. All observed
+exports returned HTTP 200; all 19 captured trace IDs matched Doris
+`frontend-web`, with 102 spans.
+
+Course output, the seven emails, browser traces and Litefuse traces were archived
+and checked before stopping five applications. The entry and native terminal
+remained usable while all five were stopped for at least 30 seconds. The same
+containers and core volumes restarted; SQL 42, the archived browser/model trace
+data and all five application pages were verified again. Mailpit's temporary
+inbox reset, and new DatasourceError firing/resolution emails arrived during
+recovery. Archive the original alert cycle before restarting it.
+
+An earlier invocation was cancelled during its first Notebook after the
+preflight driver admitted anonymous Grafana access. Actual application login
+and Skip preceded the new accepted invocation, whose output remained separate.
+A Discover selector correction continued that same accepted command. These
+records preserve the failed attempts and the earlier overruns of approved
+retirement windows.
+
+An independent private runner unregistered the activity and retired the original
+OBS, portal and shared resources, its project and login Secret. Its original
+build succeeded. The workstation then retired its exact bootstrap IAM role and
+archived/purged its control objects. Native AWS checks and Terraform state audits
+confirmed
+retirement and preservation of the original image/snapshot, DNS, foundation and
+all current dataset versions. Qualification remains limited to one learner on
+this Mac/browser and network. Larger classrooms, other browsers, MFA, natural
+session expiry, long idle periods, translated/schema-v2 content and other
+selections need separate evidence. The RTA/Data Warehousing functional acceptance
+remains a separate recorded scope.
 
 ## Selection and dependencies
 
@@ -120,8 +168,10 @@ origins with the learner's ownership checks.
 
 ## Coordinating the course and browser
 
-After the fresh-image audit, start the normal `course` command. It executes
-the pinned Notebooks without replacing their code. Private copies retain
+After the fresh-image audit, complete Cognito and Grafana application login,
+handle Grafana's initial password prompt, and verify the administrator navigation
+and the actual Discover query input. Then start the normal `course` command.
+It executes the pinned Notebooks without replacing their code. Private copies retain
 execution output, source hashes, order, cell timings and host resource samples.
 Observability has a four-hour command limit and a 30-minute limit per browser
 checkpoint. Inspect the exact attempt's remote `progress.json` from its host

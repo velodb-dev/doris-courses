@@ -1,5 +1,38 @@
 {
   "schema_version": 1,
+  "aws27_followup": {
+    "status": "verified",
+    "validated_on": "2026-11-18",
+    "summary": "support.md#current-qualification-2026-11-18",
+    "rta_dw_functional_evidence_reused": "2026-11-15",
+    "public_operator_ref": "e5ede8f57b4d741c1b28e1db2582abcab1239e14",
+    "obs_external_client": {
+      "learners": 1,
+      "os": "macOS",
+      "browser": "Chromium 153.0.8010.12",
+      "transport": "shared-https",
+      "http_version": "1.1",
+      "normal_tls": true,
+      "initial_audit_checks": 29,
+      "notebooks": 17,
+      "code_cells": 148,
+      "cell_errors": 0,
+      "browser_checkpoints": 6,
+      "browser_checks": 14,
+      "first_password_change_ui": "verified",
+      "grafana_application_login_and_skip": "verified-before-accepted-course",
+      "browser_trace_ids": 19,
+      "matched_browser_spans": 102,
+      "alert_emails_archived": 7,
+      "same_containers_and_core_volumes_restored": true,
+      "temporary_mailpit_inbox_reset": true
+    },
+    "independent_retirement": "verified-nonempty-rehearsal-and-obs-run",
+    "original_remote_builds": "succeeded",
+    "local_control_tail": "exact-bootstrap-IAM-role-and-archived-control-S3-versions-after-build-success",
+    "temporary_resource_retirement": "verified-native-and-empty-state",
+    "historical_overruns_reclassified": false
+  },
   "dual_course": {
     "status": "partial",
     "course_ref": "9359e35369b92558fba9e72b12d90d7c873144fa",
@@ -227,7 +260,19 @@
         "operator_sha": "4f401d1c91220fc736a395a510e7660ae88836fe"
       },
       "summary": "observability.md#current-acceptance",
-      "limitations": "Verified together as English legacy schema-v1 obs-main plus obs-local-model on Linux x86_64/us-east-1/m7i.2xlarge/200GiB. One fresh instance passed 29 audits, 17 Notebooks/148 cells and 14 browser checks; three shared clones each completed all 17/148 (51/444 total) with distinct identities, six browser gates, ownership and HTTP/API/WebSocket isolation, logout/reauthentication, CPU-load entry/SQL, exact browser-to-Doris trace correlation and application recovery. All temporary cloud resources were retired and reconciled. Shared browser checks used AWS-hosted Chromium 156; external-client delivery remains unqualified after a macOS Grafana asset truncation. Temporary browser OOM, Jupyter save conflicts and stale pages required recorded recovery; no performance guarantee, larger-event, translated/v2, other-selection, first-password-change/MFA, natural-session or long-idle qualification. Litefuse parent-domain PostHog analytics privacy/isolation was not certified."
+      "limitations": "Verified together as English legacy schema-v1 obs-main plus obs-local-model on Linux x86_64/us-east-1/m7i.2xlarge/200GiB. The historical AWS-hosted Chromium 156 scope covers three learners, all 17/148 each, six browser gates, ownership/HTTP/API/WebSocket isolation, logout, CPU-load entry/SQL, exact trace correlation and application recovery. A separate 2026-11-18 macOS Chromium 153 client passed a fresh 29-check clone audit, one complete original 17/148 course command, six gates, all 14 browser checks, hosted first-password change, actual Grafana admin login/Skip, seven archived emails, native transport/trace correlation, real local Qwen and same-container/core-volume recovery. Earlier failed/cancelled attempts and retirement-window overruns remain recorded. The temporary Mailpit inbox reset on restart after its seven messages were archived. All temporary resources and credentials were retired and reconciled; the private release remains retained. Larger events, other browsers/networks/Regions/sizes/selections, translated/schema-v2 content, MFA, OBS natural-session/long-idle and performance guarantees are outside the external follow-up. Litefuse parent-domain PostHog analytics privacy/isolation was not certified.",
+      "external_client_evidence": {
+        "course_sha": "4f401d1c91220fc736a395a510e7660ae88836fe",
+        "operator_sha": "e5ede8f57b4d741c1b28e1db2582abcab1239e14",
+        "image_release": "obs-4f401d1-full-v1",
+        "validated_on": "2026-11-18",
+        "hosts": 1,
+        "client": "macOS Chromium 153",
+        "notebooks": 17,
+        "code_cells": 148,
+        "browser_checks": 14,
+        "summary": "observability.md#external-client-acceptance-2026-11-18"
+      }
     },
     "obs-local-model": {
       "course_dir": "doris-course/03-observability",
@@ -247,7 +292,19 @@
         "operator_sha": "4f401d1c91220fc736a395a510e7660ae88836fe"
       },
       "summary": "observability.md#current-acceptance",
-      "limitations": "Verified together as English legacy schema-v1 obs-main plus obs-local-model on Linux x86_64/us-east-1/m7i.2xlarge/200GiB. One fresh instance passed 29 audits, 17 Notebooks/148 cells and 14 browser checks; three shared clones each completed all 17/148 (51/444 total) with distinct identities, six browser gates, ownership and HTTP/API/WebSocket isolation, logout/reauthentication, CPU-load entry/SQL, exact browser-to-Doris trace correlation and application recovery. All temporary cloud resources were retired and reconciled. Shared browser checks used AWS-hosted Chromium 156; external-client delivery remains unqualified after a macOS Grafana asset truncation. Temporary browser OOM, Jupyter save conflicts and stale pages required recorded recovery; no performance guarantee, larger-event, translated/v2, other-selection, first-password-change/MFA, natural-session or long-idle qualification. Litefuse parent-domain PostHog analytics privacy/isolation was not certified."
+      "limitations": "Verified together as English legacy schema-v1 obs-main plus obs-local-model on Linux x86_64/us-east-1/m7i.2xlarge/200GiB. The historical AWS-hosted Chromium 156 scope covers three learners, all 17/148 each, six browser gates, ownership/HTTP/API/WebSocket isolation, logout, CPU-load entry/SQL, exact trace correlation and application recovery. A separate 2026-11-18 macOS Chromium 153 client passed a fresh 29-check clone audit, one complete original 17/148 course command, six gates, all 14 browser checks, hosted first-password change, actual Grafana admin login/Skip, seven archived emails, native transport/trace correlation, real local Qwen and same-container/core-volume recovery. Earlier failed/cancelled attempts and retirement-window overruns remain recorded. The temporary Mailpit inbox reset on restart after its seven messages were archived. All temporary resources and credentials were retired and reconciled; the private release remains retained. Larger events, other browsers/networks/Regions/sizes/selections, translated/schema-v2 content, MFA, OBS natural-session/long-idle and performance guarantees are outside the external follow-up. Litefuse parent-domain PostHog analytics privacy/isolation was not certified.",
+      "external_client_evidence": {
+        "course_sha": "4f401d1c91220fc736a395a510e7660ae88836fe",
+        "operator_sha": "e5ede8f57b4d741c1b28e1db2582abcab1239e14",
+        "image_release": "obs-4f401d1-full-v1",
+        "validated_on": "2026-11-18",
+        "hosts": 1,
+        "client": "macOS Chromium 153",
+        "notebooks": 17,
+        "code_cells": 148,
+        "browser_checks": 14,
+        "summary": "observability.md#external-client-acceptance-2026-11-18"
+      }
     },
     "obs-openai": {
       "course_dir": "doris-course/03-observability",

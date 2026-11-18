@@ -1,9 +1,10 @@
 # Workshop support and validation
 
-The latest combined RTA/Data Warehousing acceptance is
-[partial](#dual-course-validation). Partner delivery uses the
-[self-built image workflow](partner-guide.md); the per-profile records below
-retain their separately validated historical versions.
+The accepted scopes include the recorded RTA/Data Warehousing functional
+combination and a [complete OBS macOS client run](observability.md#external-client-acceptance-2026-11-18).
+The [current qualification](#current-qualification-2026-11-18) records their scope
+and reconciled retirement; earlier rounds retain their failed
+retirement results. Partner delivery uses the [self-built image workflow](partner-guide.md).
 
 The validated RTA profile is **`rta-main` on Linux x86_64**, using
 Python 3.12, `us-east-1`, `m7i.2xlarge` and a 200 GiB root disk. The historical
@@ -31,13 +32,36 @@ independent validation, private publication and three complete shared course
 runs. Its browser, resource and external-client delivery limits are recorded in
 [observability acceptance](observability.md#current-acceptance).
 
-The combined RTA and Data Warehousing round is
-[partially validated](#dual-course-validation); its remaining checks are separate
-from the single-course results above.
+The [current qualification](#current-qualification-2026-11-18) reuses the completed
+RTA/Data Warehousing functional checks and adds the separate OBS client run.
+Historical rounds and their limits remain recorded below.
 
 ## Dual-course validation
 
-### Current round: 2026-11-15 resume
+### Current qualification: 2026-11-18
+
+The 2026-11-15 RTA/Data Warehousing functional checks remain verified: six hosts,
+162 Notebooks/1,179 cells, all 24 actions in one common window, scoped isolation
+and logout, both fault directions, three natural-expiry recoveries, and continued
+DW use after RTA retirement. Their tested source and scope are unchanged.
+
+A fresh OBS clone separately passed 29 initial checks, all 17 Notebooks/148 cells,
+six checkpoints and 14 actual macOS Chromium 153 browser checks. The original
+accepted course command finished Success/0 with zero cell errors. The
+[OBS record](observability.md#external-client-acceptance-2026-11-18) describes the
+browser transports, model traces, alert cycle, recovery and retained failed
+attempts. This adds one external OBS learner to the separately recorded scopes.
+
+The private independent cleanup runner passed a nonempty rehearsal and this OBS
+retirement. Its original builds succeeded; workload cleanup ran remotely, with
+the exact bootstrap IAM role and archived control S3 objects retired locally
+after build completion. Native AWS checks and empty Terraform state verification
+passed, and
+temporary credentials and the owned browser were retired. The original OBS
+image/snapshot, long-term DNS/foundation and all current dataset versions remain
+retained. The historical eight-hour overruns below remain failed results.
+
+### Historical round: 2026-11-15 resume
 
 The round remains **partial overall** because the external OBS checks did not
 finish and shared-resource retirement exceeded the approved eight-hour window.
@@ -207,7 +231,7 @@ or remote GitHub Actions.
 | `rta-main` | Implemented | Verified within the limits above | Verified; three-learner scope above |
 | `rta-metabase` | Implemented | Unverified | Pending |
 | `dw-main`, `dw-kafka`, `dw-cdc`, `dw-bi`, `dw-backup`, `dw-extensions` | Implemented | Verified together; [exact scope](data-warehousing.md#current-acceptance) | Verified; three learners, full selection and scoped cleanup |
-| `obs-main`, `obs-local-model` | Implemented | Verified together; [exact scope](observability.md#current-acceptance) | Verified for three learners using AWS-hosted Chromium; external-client delivery remains unqualified |
+| `obs-main`, `obs-local-model` | Implemented | Verified together; [exact scope](observability.md#current-acceptance) | Verified for three learners using AWS-hosted Chromium and [one macOS Chromium client](observability.md#external-client-acceptance-2026-11-18) |
 | `obs-openai` | Declared; image path refused pending model/credential/spending contract | Unverified | Pending |
 | `ai-mcp`, `ai-functions` | Draft configuration | Unverified; scope, model access and quotas pending | Pending |
 

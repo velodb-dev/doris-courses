@@ -1,0 +1,94 @@
+title: 测验 4　在 Apache Doris 中建模
+description: 通过六道单选题检验本模块的学习成果。分别为事件明细、最新状态和汇总指标选择表模型。
+questions:
+- id: separate_grains
+  type: single_choice
+  objective: 从源数据约定确定表的粒度，分开存放明细和汇总数据。
+  prompt: 销售表有两笔购物明细 12.00、18.00，还有这两笔的日汇总 30.00。仪表板对三行一起做 SUM(amount)。应怎样修正？
+  options:
+  - id: decimal_type
+    text: 把 amount 改为 DECIMAL，让三行之和变为 30.00
+  - id: separate_grains
+    text: 按明确的粒度把购买明细和日汇总分表存放
+  - id: unique_per_customer
+    text: 按客户建唯一键表，保留两笔明细和合计值
+  - id: row_type_sort_key
+    text: 把行类型加入排序键，让 SUM 自动跳过汇总行
+  answer: separate_grains
+  explanation: 日汇总已包含两笔明细，混算得到 60.00。应按问题选用对应粒度的表。DECIMAL 只保证精度，排序键不会过滤数据，每个客户只留一行则会丢失事件历史。
+- id: duplicate_key_columns
+  type: single_choice
+  objective: 按重复键的业务含义选择明细、唯一键或聚合模型。
+  prompt: 传感器历史表定义了 DUPLICATE KEY(observed_at, sensor_id)。同一时刻同一传感器上报 21 和 22，两条都已成功写入。结果如何？
+  options:
+  - id: retains_both
+    text: 两条都保留，键只决定排序
+  - id: keeps_latest
+    text: 只保留 22，后写入的值覆盖前一个读数
+  - id: adds_values
+    text: 自动求和，只保存一条值为 43 的读数
+  - id: rejects_repeat
+    text: 由于全部键列重复，第二条读数会被拒绝
+  answer: retains_both
+  explanation: 明细模型保留每个写入成功的行。唯一键模型才会替换旧状态，聚合模型按声明的函数合并值。重复键本身不会导致拒写。
+- id: additive_summary
+  type: single_choice
+  objective: 从报表需求推导维度与可加指标，并与明细核对。
+  prompt: 日汇总按 (day, store) 各保留一行。同一天同一家店分两批贡献营收 40.00 和 25.00。怎样得到 65.00 且不覆盖任一笔？
+  options:
+  - id: unique_key
+    text: UNIQUE KEY(day, store)，revenue 为普通值列
+  - id: aggregate_by_day_only
+    text: AGGREGATE KEY(day)，store 用 REPLACE，revenue 用 SUM
+  - id: aggregate_sum
+    text: AGGREGATE KEY(day, store)，revenue 用 SUM
+  - id: revenue_in_key
+    text: AGGREGATE KEY(day, store, revenue)，不另设营收值列
+  answer: aggregate_sum
+  explanation: 按报表维度定义聚合键，SUM 可以累加两笔营收。唯一键会覆盖，省略门店会混合各店，把金额放入键则会拆成多行。核对明细时应对指标求和，不能只比较 COUNT(*)。
+- id: decimal_and_varchar
+  type: single_choice
+  objective: 按取值和运算需求为标识符、时间、金额、类别和嵌套值选型。
+  prompt: 供应商的金额均小于一百万，精确到小数点后两位。商品编码 00127 和 127 代表不同商品。目前每张报表都要先 CAST 文本金额再求和。应怎样定义类型？
+  options:
+  - id: double_and_bigint
+    text: 金额用 DOUBLE，商品编码用 BIGINT
+  - id: varchar_for_both
+    text: 两个字段都用 VARCHAR，报表各自做 CAST
+  - id: decimal_and_varchar
+    text: 金额用 DECIMAL(12,2)，商品编码用 VARCHAR
+  - id: bigint_and_int
+    text: 金额按分存为 BIGINT，商品编码用 INT
+  answer: decimal_and_varchar
+  explanation: DECIMAL(12,2) 覆盖所需范围并精确保留两位小数，VARCHAR 保留编码的前导零。浮点数有近似误差，整数编码会合并两件商品，报表中再转换则推迟了校验。
+- id: omission_and_null
+  type: single_choice
+  objective: 用 `NULL`、`NOT NULL` 和 `DEFAULT` 区分缺失、省略与非法输入。
+  prompt: 配送备注列定义为 VARCHAR(100) NULL DEFAULT 'not provided'。包裹 A 的 INSERT 省略此列，包裹 B 显式写入 NULL。两次都成功，存储结果是什么？
+  options:
+  - id: both_null
+    text: 两者都是 NULL，因为允许空值
+  - id: both_default
+    text: 两者都是 not provided，默认值会替换所有缺失值
+  - id: omitted_null_explicit_default
+    text: A 为 NULL，B 为 not provided
+  - id: omitted_default_explicit_null
+    text: A 为 not provided，B 为 NULL
+  answer: omitted_default_explicit_null
+  explanation: 省略列时使用声明的默认值。允许为空的列会保留显式写入的 NULL。若声明 NOT NULL，包裹 B 的写入将失败。
+- id: layout_from_workload
+  type: single_choice
+  objective: 结合时间过滤、生命周期、数据分布和规模设计分区、分桶与排序键。
+  prompt: 设备温度表持续追加读数，按自然月保留和清理数据，查询通常跨设备读取近期数据。设备 ID 多且分布均匀，地区只有三个且严重倾斜。优先采用哪种布局？
+  options:
+  - id: month_partitions_device_buckets
+    text: 按月分区，按 device_id 哈希分桶，时间列排在排序键首位
+  - id: region_partitions
+    text: 按地区分区，按地区哈希分桶，设备列排在排序键首位
+  - id: device_partitions
+    text: 每台设备一个分区，按地区哈希分桶，地区列排在排序键首位
+  - id: region_buckets
+    text: 按月分区，按地区哈希分桶，地区列排在排序键首位
+  answer: month_partitions_device_buckets
+  explanation: 月分区方便整月清理。设备 ID 分布均匀，哈希后能充分利用各桶。时间列在前有利于范围过滤。按地区分桶容易集中在少数桶中，桶数还应结合数据量和资源确定。
+passing_score_percent: 80

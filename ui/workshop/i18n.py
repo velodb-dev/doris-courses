@@ -100,6 +100,10 @@ class InstalledUI:
                 match = self.match(value)
                 if match:
                     return match
+                # An explicit Traditional Chinese preference must not fall
+                # through to the generic zh alias for Simplified Chinese.
+                if value.lower() in {'zh-hant', 'zh-tw', 'zh-hk', 'zh-mo'}:
+                    break
                 value = value.rsplit('-', 1)[0] if '-' in value else ''
         return self.default
 

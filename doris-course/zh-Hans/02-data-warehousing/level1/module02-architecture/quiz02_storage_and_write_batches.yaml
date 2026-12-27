@@ -1,0 +1,94 @@
+title: 测验 2　Doris 存储架构与写入机制
+description: 通过六道单选题检验本模块的学习成果。跟踪一批数据的写入过程，分析写入频率对存储的影响。
+questions:
+- id: planning_then_execution
+  type: single_choice
+  objective: 沿查询路径说明 FE 如何制订计划、BE 如何执行。
+  prompt: 订单查询的 EXPLAIN 成功返回计划，实际执行时却在 BE 扫描 Tablet 时失败。这说明什么？
+  options:
+  - id: planned_then_failed_on_be
+    text: FE 已完成规划，后续 BE 执行仍可能失败
+  - id: roles_swapped
+    text: BE 已制订计划，FE 在扫描订单记录时出错
+  - id: explain_proves_scans
+    text: EXPLAIN 成功证明扫描完成，错误只可能在客户端
+  - id: compaction_before_scan
+    text: FE 已制订计划，BE 要等 Tablet 合并完才能扫描
+  answer: planned_then_failed_on_be
+  explanation: FE 解析并规划查询，EXPLAIN 不执行扫描。BE 执行时仍可能失败。只要 Rowset 已发布，就能查询，无需等待 Compaction。
+- id: tablets_rowsets_segments
+  type: single_choice
+  objective: 说明表、分区、Tablet、Rowset 和 Segment 的层级关系。
+  prompt: 新表有 3 个分区，每区 5 桶，没有物化视图或 Rollup。忽略副本，存储布局应是什么样？
+  options:
+  - id: fifteen_tablets
+    text: 15 个 Tablet，下含 Rowset，再下层是 Segment 文件
+  - id: five_shared_tablets
+    text: 3 个分区共享 5 个 Tablet，各 Tablet 保存各区的 Rowset
+  - id: three_tablets
+    text: 每区 1 个 Tablet，共 3 个，区内的 5 个桶就是它的副本
+  - id: fifteen_tablets_one_rowset
+    text: 15 个 Tablet，每个始终只有 1 个 Rowset 和 1 个 Segment
+  answer: fifteen_tablets
+  explanation: 每个分区的每个桶对应一个 Tablet，共 3 × 5 = 15 个。副本是 Tablet 的拷贝。写入和合并会改变 Rowset 及 Segment 的数量。
+- id: visibility_and_compaction
+  type: single_choice
+  objective: 解释何时能查到导入的行，以及随后的 Compaction 会改变什么。
+  prompt: 导入事务已发布，SELECT 已返回新行，但该 Tablet 尚未执行 Compaction。仪表板要等合并完成吗？
+  options:
+  - id: published_rows_queryable
+    text: 不用，发布后即可读取，合并稍后在后台进行
+  - id: wait_for_merge
+    text: 要，新旧文件合并后数据才可靠
+  - id: wait_for_single_rowset
+    text: 要，只有单个 Rowset 才能保证读取一致
+  - id: compaction_changes_results
+    text: 不用，但合并后仪表板的数字会改变
+  answer: published_rows_queryable
+  explanation: 事务发布后新行立即可见。查询能正确读取多个 Rowset。Compaction 调整存储组织，查询结果保持不变。
+- id: compare_one_thing_at_a_time
+  type: single_choice
+  objective: 控制其他条件，比较批量写入和逐行写入。
+  prompt: 团队对比每批导入 100 行和 10,000 行。两次结果相同，第二次还增加了桶数。应怎样解读耗时？
+  options:
+  - id: control_then_repeat
+    text: 固定桶数、数据和参数，重新比较两种批量大小
+  - id: credit_batch_size
+    text: 既然结果相同，时间差就只能由批量大小造成
+  - id: shortest_time
+    text: 各取一次最短耗时，即可消除桶数的影响
+  - id: compare_rowset_counts
+    text: 保留不同桶数，只比较两次剩余的 Rowset 数量
+  answer: control_then_repeat
+  explanation: 同时改变两个因素，无法确定时间差源自哪一个。结果一致是比较的前提，取最短时间也消不掉干扰。桶数会改变数据在 Tablet 间的分布，Rowset 数也不可直接比较。
+- id: versions_and_rowsets
+  type: single_choice
+  objective: 根据 Tablet 的版本和 Rowset 判断写入批次和合并情况。
+  prompt: 单 Tablet 表逐行写入十次后，SHOW TABLETS 显示 Version 11，合并状态中有一个当前 Rowset [2-11] 和十个 stale Rowset。发生了什么？
+  options:
+  - id: ten_loads_then_merged
+    text: 十次写入产生版本 2 至 11，随后合并成一个 Rowset
+  - id: eleven_orders
+    text: 表中有十一笔订单，每个版本一笔，[2-11] 是其中十个订单号
+  - id: compaction_failed
+    text: 合并失败，十个 stale Rowset 的数据都要重新导入
+  - id: stale_are_replicas
+    text: 十个 stale Rowset 是合并期间供查询读取的十个副本
+  answer: ten_loads_then_merged
+  explanation: 空 Tablet 从版本 1 开始，十次导入后到 11。累积合并产生覆盖版本 2 至 11 的 Rowset。旧输入在 BE 清理前标记为 stale。版本范围与订单号、副本数无关。
+- id: plan_and_profile
+  type: single_choice
+  objective: 用 EXPLAIN 查看查询计划，用 Query Profile 核对实际扫描量。
+  prompt: 十行表按 order_id 排序。WHERE customer_id = 832 返回一行，计划读取 1/1 个 Tablet。Profile 显示 ScanRows 10、RowsVectorPredFiltered 9。如何解释？
+  options:
+  - id: read_ten_dropped_nine
+    text: 扫描十行，谓词过滤九行，排序键未缩小扫描范围
+  - id: index_skipped_nine
+    text: 排序键索引跳过九行，实际只扫描了返回的那一行
+  - id: plan_was_wrong
+    text: 查询只返回一行，本应只读一行，所以执行计划错误
+  - id: nine_rows_deleted
+    text: 查询删除九行，RowsVectorPredFiltered 就是删除数
+  answer: read_ten_dropped_nine
+  explanation: customer_id 不在排序键中。计划给出 Tablet 数，Profile 表明读完十行后过滤了九行，数据仍在表中。按 order_id = 1 查询时，排序键跳过的行体现在 RowsKeyRangeFiltered。
+passing_score_percent: 80

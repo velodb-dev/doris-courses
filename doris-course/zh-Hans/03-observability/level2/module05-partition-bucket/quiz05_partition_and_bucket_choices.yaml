@@ -1,0 +1,94 @@
+title: 测验 5　可观测性数据的分区与分桶
+description: 通过六道单选题检验本模块的学习成果。按时间范围和查询条件设计分区与分桶，验证数据裁剪效果。
+questions:
+- id: count_tablets
+  type: single_choice
+  objective: 解释分区、分桶与 Tablet 的关系。
+  prompt: otel_traces 有 5 个日分区，每区 10 桶，单副本。共有多少个 Tablet？扫描单个分区时读取哪些？
+  options:
+  - id: fifty_in_partition
+    text: 共 50 个，并行读取所选分区的 10 个
+  - id: ten_shared
+    text: 共 10 个，由全部分区共享，读取这 10 个
+  - id: five_one
+    text: 共 5 个，每个分区一个，只读取其中一个
+  - id: fifty_all
+    text: 共 50 个，桶跨越分区，每次都要读取全部 50 个
+  answer: fifty_in_partition
+  explanation: 每个分区内的每个桶对应一个 Tablet，因此有 5 × 10 = 50 个。扫描只打开选中分区中的 Tablet。不同分区不共用桶，只有单桶分区才只含一个 Tablet。
+- id: predict_partition_pruning
+  type: single_choice
+  objective: 根据分区列上的过滤条件预测查询读取的分区。
+  prompt: 新环境中查询 otel_traces，限制 timestamp 不早于一小时前时 EXPLAIN 显示 partitions=1/5，去掉时间条件仍为 1/5。为什么？
+  options:
+  - id: empty_skipped
+    text: 只有今天的分区有数据，Doris 也会跳过空分区
+  - id: filter_ignored
+    text: 第一次查询也忽略了时间条件，所以两次读取同一分区
+  - id: service_pruning
+    text: 所有链路查询都隐含 service_name 过滤，按服务裁剪了分区
+  - id: plan_cache
+    text: 第二条查询从 SQL 缓存复用了第一条查询的执行计划
+  answer: empty_skipped
+  explanation: 范围裁剪会排除不可能匹配的分区，空分区也会被跳过。若已有多天数据，去掉时间过滤会读取更多分区。这里按时间分区。SQL 缓存保存相同查询的结果，不为另一条语句提供计划。
+- id: predict_dynamic_partitions
+  type: single_choice
+  objective: 判断动态分区会创建和删除哪些分区。
+  prompt: 建表时动态分区按 DAY 划分，start = -7、end = 1、history_partition_num = 10。建好后有哪些分区？
+  options:
+  - id: seven_today_tomorrow
+    text: 今天之前 7 天、今天和明天
+  - id: ten_today_tomorrow
+    text: 今天之前 10 天、今天和明天
+  - id: today_only
+    text: 只有今天，历史分区等数据到达再建
+  - id: no_tomorrow
+    text: 今天之前 7 天和今天，明天的要到午夜再建
+  answer: seven_today_tomorrow
+  explanation: 建表时请求创建 10 个历史分区，但不能超出 start，所以只建过去 7 天。end = 1 会提前建好明天的分区。之后默认每 10 分钟调度一次。按到达数据建分区是 AUTO PARTITION 的行为。
+- id: choose_partitioning
+  type: single_choice
+  objective: 按保留期与查询模式选择分区粒度和方式。
+  prompt: 服务每天写约 2 GB 日志，常查最近几分钟到几小时，保留 30 天。哪种分区方式最合适？
+  options:
+  - id: daily_retention
+    text: 按日志时间做日分区，动态清理 30 天前的分区
+  - id: hourly_forever
+    text: 按小时提前创建分区，不设置 start，以免丢失日志
+  - id: monthly
+    text: 按月分区，因为在月分区内也能过滤出某一天
+  - id: unpartitioned_delete
+    text: 不分区，每晚用 DELETE 清理超过 30 天的行
+  answer: daily_retention
+  explanation: 日分区可把常见查询缩小到一两天，并按整天清理。小时分区在同样桶数下产生 24 倍的 Tablet，缺少起点也无法自动淘汰。月分区的裁剪和清理粒度过粗，逐行删除成本更高。
+- id: choose_bucketing
+  type: single_choice
+  objective: 按过滤条件和数据分布选择 HASH 或 RANDOM 分桶。
+  prompt: Span 副本按 HASH(service_name) 分 10 桶。查 payment 只读一个 Tablet，但有个桶占 38% 的行，另一个为空。用户主要按 trace_id 查整条链路。哪种分布更合适？
+  options:
+  - id: hash_trace
+    text: 按 HASH(trace_id) 分桶，分布均匀，等值查询每个分区只读一桶
+  - id: more_service_buckets
+    text: 仍按 HASH(service_name) 改为 100 桶，把热点服务分散到更多桶
+  - id: random_lookup
+    text: 采用 RANDOM，既能均匀分布又能按 trace_id 精确裁剪到一个桶
+  - id: one_bucket
+    text: 每区只设一个桶，保证每次查询每个分区都只读一个 Tablet
+  answer: hash_trace
+  explanation: 链路 ID 分布随机，每条链路只有几十个 Span，适合按常用等值条件分桶。同一服务哈希后仍落在同一桶，增桶无法拆散热点。随机分桶不能按键裁剪，单桶则要读完整个分区。
+- id: explain_auto_buckets
+  type: single_choice
+  objective: 说明 Doris 如何确定各分区的桶数。
+  prompt: 导出器创建的 otel_traces 声明 DISTRIBUTED BY RANDOM BUCKETS AUTO。课程中每个分区只有几 MB，为什么却都是 10 桶？
+  options:
+  - id: default_then_floor
+    text: 初始分区采用 dynamic_partition.buckets 的 10 桶，后续估值低于前一区一半时沿用原数
+  - id: hash_only
+    text: BUCKETS AUTO 只支持哈希分桶，随机分桶始终使用默认的 10 桶
+  - id: per_megabyte
+    text: Doris 每 MB 估算一个桶，每个分区刚好约 10 MB
+  - id: per_disk
+    text: Doris 按磁盘数逐一创建桶，课程的 Docker 主机正好有十块磁盘
+  answer: default_then_floor
+  explanation: 建表时创建的分区使用配置值 10。后续根据既有分区大小估算，本例为 1，低于前一区桶数的一半，仍沿用 10。随机分桶也支持自动估算。100 MB 以内约一桶，更大时约每 5 GB 一桶，磁盘数只限制上限。
+passing_score_percent: 80

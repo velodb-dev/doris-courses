@@ -2,9 +2,10 @@
 
 Teaching content is maintained as ordinary course files. English remains in
 `doris-course/01-real-time-analytics`, `02-data-warehousing`, `03-observability`
-and `04-ai-integrations`. Kazakh Cyrillic and Russian mirror the first three courses in
-[`doris-course/kk-Cyrl/`](../doris-course/kk-Cyrl/README.md) and
-[`doris-course/ru/`](../doris-course/ru/README.md), including their original
+and `04-ai-integrations`. Kazakh Cyrillic, Russian and Simplified Chinese mirror the first three courses in
+[`doris-course/kk-Cyrl/`](../doris-course/kk-Cyrl/README.md),
+[`doris-course/ru/`](../doris-course/ru/README.md) and
+[`doris-course/zh-Hans/`](../doris-course/zh-Hans/README.md), including their original
 filenames and subdirectories.
 
 Edit a language's `README.md`, `course.yaml`, lessons, Notebook Markdown/code,
@@ -36,12 +37,12 @@ SOURCE_REF=$(git rev-parse HEAD)
 python tools/build_course_files.py --source-ref "$SOURCE_REF" \
   --profile real-time-analytics-complete \
   --profile data-warehousing-complete --profile observability-complete \
-  --locale en --locale kk-Cyrl --locale ru --output /tmp/doris-course-files
+  --locale en --locale kk-Cyrl --locale ru --locale zh-Hans --output /tmp/doris-course-files
 python tools/workshop_content.py --package /tmp/doris-course-files \
   --output /tmp/doris-course-files-binding.json
 ```
 
-Omitting all `--locale` options selects English, Kazakh and Russian.
+Omitting all `--locale` options selects all four registered languages.
 For a bilingual build, pass `--locale en --locale ru` or
 `--locale en --locale kk-Cyrl`. To open the Russian version by default, include
 `ru` and pass `--default-locale ru`. The canonical locale is `ru`. The UI also
@@ -79,7 +80,7 @@ Old `unit-*` anchors and English heading aliases were saved once into the
 Kazakh Markdown files. Retain an anchor when editing its section to preserve
 existing links. New sections can use normal Markdown headings.
 
-Standalone Russian and Kazakh Notebooks load native Quiz YAML and UI text directly. These
+Standalone localized Notebooks load native Quiz YAML and UI text directly. These
 unbound attempts are self-study; they do not generate trusted Workshop receipts
 or website credit. Installed Workshop kernels use each language's own physical
 course root, helpers and data with the shared common library. A course
@@ -98,6 +99,20 @@ commands and product UI labels where learners need to match them to a running
 system. Diagrams retain their original pixels with Russian descriptions and
 label guides. The translation was written and checked by the session models.
 It has not had a native-speaker review.
+
+## Simplified Chinese edition
+
+The [Simplified Chinese tree](../doris-course/zh-Hans/README.md) covers the
+first three courses, including all 32 modules, optional materials and 33 quiz
+banks. The original diagrams and screenshots have Chinese captions or
+descriptions. The Notebook code, cell IDs, course data and grading identities
+match English. This edition was translated and checked by the session models.
+It has not had a separate human review.
+
+For an English and Simplified Chinese build that opens in Chinese, pass
+`--locale en --locale zh-Hans --default-locale zh-Hans`. Use the canonical
+`zh-Hans` in packages. The language picker and browser matching also recognize
+`zh`, `zh-CN`, `zh-SG`, `zh-Hans-CN` and `zh-Hans-SG`.
 
 ## Historical v2 packages
 

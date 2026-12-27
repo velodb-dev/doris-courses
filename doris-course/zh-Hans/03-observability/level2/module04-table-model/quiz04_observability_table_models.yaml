@@ -1,0 +1,94 @@
+title: 测验 4　可观测性数据的表模型
+description: 通过六道单选题检验本模块的学习成果。比较重复写入对遥测明细、汇总指标和告警状态的影响。
+questions:
+- id: choose_model_for_recount
+  type: single_choice
+  objective: 根据同键记录的处理方式选择明细、聚合或唯一键模型。
+  prompt: 作业每 10 分钟按分钟和服务对统计最近的调用次数。上一轮启动时所在的边界分钟会再次写入，这次已有完整计数。怎样让每分钟每对服务只保留一份正确结果？
+  options:
+  - id: unique_latest
+    text: 用分钟和两个服务组成唯一键，完整计数覆盖先前的部分计数
+  - id: aggregate_sum
+    text: 用聚合模型的 SUM 把边界分钟两次写入的计数累加到同一行
+  - id: duplicate_both
+    text: 用明细模型保留两次计数，每次查询都取较大的一个
+  - id: aggregate_min
+    text: 用聚合模型的 MIN 保留第一次的计数，后续不再改变
+  answer: unique_latest
+  explanation: 这就是 otel_traces_graph 采用唯一键模型的原因。后写入的完整值替换同键旧值。SUM 会重复计数，明细模型要每次另做选择，MIN 可能只留下不完整的计数。
+- id: keep_spans_with_one_key
+  type: single_choice
+  objective: 解释为什么原始日志、Span 和指标点应使用明细模型。
+  prompt: otel_traces 以 service_name 和 timestamp 为键，frontend 有 12 个 Span 在同一毫秒开始，键值相同但 Span ID 各异。若改为相同键的唯一键表会怎样？
+  options:
+  - id: keep_one
+    text: 只保留一行，丢失另外 11 个独立事件
+  - id: keep_all_unique
+    text: 保留全部 12 行，因为唯一键比较的是整行
+  - id: reject_load
+    text: 整批导入被拒绝，因为表中不允许再次写入同一个键
+  - id: merge_spans
+    text: 合并成一行，在值列中自动列出全部 12 个 Span ID
+  answer: keep_one
+  explanation: 唯一键只比较键列，同键的新值替换旧值，不会自动汇总所有 ID 或拒绝导入。原始遥测数据使用明细模型，键只决定排序，才能保存每个事件。
+- id: choose_summary_grain
+  type: single_choice
+  objective: 按查询需要的粒度选择聚合表的键。
+  prompt: 仪表板显示各服务每分钟的请求数和失败数。使用带 SUM 值列的聚合表，怎样定义键才能让每个服务每分钟只有一行？
+  options:
+  - id: minute_and_service
+    text: 请求结束时所在的分钟与 service_name
+  - id: span_timestamp
+    text: 精确到微秒的 Span 时间戳与 service_name
+  - id: trace_and_service
+    text: trace_id 与 service_name，每次请求单独保存
+  - id: service_only
+    text: 只用 service_name，把分钟放入 SUM 值列
+  answer: minute_and_service
+  explanation: 聚合键决定粒度。同一服务在同一分钟结束的请求合并，计数列分别求和。微秒时间戳和链路 ID 都太细，只按服务又会合并所有分钟，累加分钟本身没有意义。
+- id: predict_repeated_load
+  type: single_choice
+  objective: 推算重叠或重复导入后的聚合结果。
+  prompt: requests_per_minute 的键是 (request_minute, service_name)，计数列为 requests BIGINT SUM。cart 在 10:05 先写 4 次请求，再写 7 次，误将第二条 INSERT 又执行一次。结果如何？
+  options:
+  - id: eighteen
+    text: 一行，requests = 18，即 4 + 7 + 7
+  - id: eleven
+    text: 一行，requests = 11，Doris 会跳过重复的 INSERT
+  - id: three_rows
+    text: 三行，每次写入各一行，值分别为 4、7、7
+  - id: seven
+    text: 一行，requests = 7，采用最后一次写入值
+  answer: eighteen
+  explanation: SUM 会累加每条同键记录，无法识别第二次写入是重试。作业需保证每条源记录只导入一次。保留最后值是唯一键模型或 REPLACE 列的行为。
+- id: stable_alert_identity
+  type: single_choice
+  objective: 为反复出现的同类错误生成稳定的告警标识。
+  prompt: recommendation 的开关订阅流每 10 分钟报一次 DEADLINE_EXCEEDED，错误消息含发生时间。怎样定义告警标识，让 error_alerts 每天只为这类故障保留一行？
+  options:
+  - id: normalized_hash
+    text: 把消息中的数字替换为 0，再连同服务名、Span 名计算 MD5
+  - id: message_hash
+    text: 把包含原始数字的完整错误消息与服务名、Span 名一起计算 MD5
+  - id: span_id
+    text: 直接使用每个错误 Span 的 Span ID，准确识别每次失败
+  - id: trace_hash
+    text: 用链路 ID 和完整错误消息计算 MD5，让同一请求的错误共用一行
+  answer: normalized_hash
+  explanation: 标识应排除每次都会变化的内容。替换时间等数字后，描述故障的文字仍然保留。原始时间、Span ID 和链路 ID 都可能让同一故障反复产生新标识。
+- id: read_one_alert_row
+  type: single_choice
+  objective: 判断唯一键表保留哪一行，以及它与发生次数的关系。
+  prompt: error_alerts 以 (alert_date, alert_hash) 为唯一键，未设 Sequence 列。支付告警原为 open，作业写成 resolved，一分钟后另一个作业把当天所有错误 Span 再按 open 导入。结果是什么？
+  options:
+  - id: open_one_row
+    text: 仍是一行，最后写入使它重新变为 open，无法据此得出发生次数
+  - id: resolved_kept
+    text: 仍是一行且保持 resolved，因为历史错误不能重新打开已解决的告警
+  - id: two_rows
+    text: 保留 open 和 resolved 各一行，合起来表示发生次数
+  - id: row_per_span
+    text: 当天每个错误 Span 都有自己的一行 open 记录
+  answer: open_one_row
+  explanation: 未指定 Sequence 时按写入顺序替换。用最后错误时间等版本列可防止旧事件覆盖已解决状态。同一键只有一条当前记录，逐笔失败要查看 otel_traces。
+passing_score_percent: 80

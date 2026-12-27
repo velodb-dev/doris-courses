@@ -1,0 +1,94 @@
+title: 测验 2　可观测性数据导入
+description: 通过六道单选题检验本模块的学习成果。配置 OpenTelemetry Collector，检查接收、处理、批量写入和字段映射。
+questions:
+- id: name_the_pipeline_parts
+  type: single_choice
+  objective: 说明接收器、处理器、导出器和扩展的职责。
+  prompt: 实验 2 的 fe.log 没有写明服务名，但导入 Doris 后 service_name 是 doris-fe。谁设置了它？
+  options:
+  - id: resource_processor
+    text: resource 处理器添加 service.name
+  - id: filelog_receiver
+    text: filelog 接收器根据日志文件名推导出服务名称
+  - id: doris_exporter
+    text: Doris 导出器用采集器所在容器的名字给各行命名
+  - id: file_storage
+    text: file_storage 扩展为读取的每个文件记录所属服务
+  answer: resource_processor
+  explanation: resource 处理器补充资源属性，导出器把 service.name 映射到 service_name。filelog 记录的文件名属性是 log.file.name，file_storage 只保存读取位置。
+- id: distinguish_pull_and_push
+  type: single_choice
+  objective: 根据数据源主动推送或等待抓取的特点选择接收器。
+  prompt: Doris FE 和 BE 在 /metrics 暴露指标，等待采集。Python 程序通过 OTLP 发送 Span。需要哪些接收器？
+  options:
+  - id: prometheus_and_otlp
+    text: 用 prometheus 抓取 /metrics，用程序可访问的 otlp 接收 Span
+  - id: otlp_for_both
+    text: 只用 otlp，Doris 配置后也会通过 OTLP 主动推送指标
+  - id: prometheus_for_both
+    text: 只用 prometheus，它还可以从 Python 程序中抓取 Span
+  - id: filelog_for_both
+    text: 让两种来源共写一个文件，再由 filelog 统一读取
+  answer: prometheus_and_otlp
+  explanation: FE 和 BE 提供 Prometheus 文本，需要定时拉取。Python 主动推送 OTLP，需要可达的监听端口，如实验中的 127.0.0.1:24328。两类数据均无需中转文件。
+- id: predict_batch_export_timing
+  type: single_choice
+  objective: 判断批次何时发出，解释发送队列与重试的保障范围。
+  prompt: batch 处理器设置 send_batch_size 为 10000，timeout 为 10s。程序只发送一个 Span，之后没有其他数据。何时会导出？
+  options:
+  - id: at_timeout
+    text: 从批次开始计算约 10 秒，超时后发送
+  - id: immediately
+    text: 只有一个 Span 无需等待，因此立即发送
+  - id: when_full
+    text: 必须等收满 10,000 个 Span 才会发送
+  - id: on_restart
+    text: 超时后批次写入磁盘，采集器重启时才发送
+  answer: at_timeout
+  explanation: 批次达到数量阈值或超时就发送，以先发生的为准。算上后续导入，实验中的 Span 通常在约 20 秒内可查。该配置下批次和发送队列保存在内存，崩溃后无法保留。
+- id: table_settings_apply_at_creation
+  type: single_choice
+  objective: 识别 Doris 导出器中仅在建表时生效的设置。
+  prompt: '已有 otel_logs 表按天分区，保留 7 天。把 Doris 导出器设为 history_days: 30、create_schema: true，再重启采集器。原表会怎样？'
+  options:
+  - id: nothing_changes
+    text: 原表不变，仍按 7 天保留
+  - id: keeps_30_days
+    text: 改为保留 30 天，导出器会自动修改原表的设置
+  - id: recreated
+    text: 导出器删除原表，按 30 天重建，已有记录丢失
+  - id: refuses_to_start
+    text: 配置和表不一致导致采集器拒绝启动
+  answer: nothing_changes
+  explanation: 导出器只在建表时使用这些设置。表已存在时建表语句不会改变它。导出器不会删除、修改或逐项比对原表配置，采集器能正常启动。
+- id: judge_flush_evidence
+  type: single_choice
+  objective: 区分导出调用成功和在 Doris 中查到记录各自能证明什么。
+  prompt: Python 结束一个 Span，调用 provider.force_flush() 后打印 Flushed the span。按链路 ID 查询 otel_traces 却没有结果。怎样判断？
+  options:
+  - id: export_not_proven
+    text: 只能确认尝试过导出，应检查采集器并稍后再查
+  - id: span_stored
+    text: Span 一定已存入 Doris，因为导出失败会抛出异常
+  - id: query_wrong
+    text: 一定是查询有误，刷新调用返回时数据必然已经入库
+  - id: grafana_needed
+    text: 必须先在 Grafana 打开一次链路，这条记录才会在 Doris 可见
+  answer: export_not_proven
+  explanation: force_flush() 等待导出尝试完成。在此例中，采集器不可达时 SDK 只记录警告。即使采集器已收到 Span，也要等批处理和导入完成。Grafana 不参与写入。
+- id: explain_missing_payment_logs
+  type: single_choice
+  objective: 从三种信号中查找请求证据，辨别各服务上报的信号。
+  prompt: 失败订单在 payment 和 checkout 都有错误 Span，otel_logs 中只有带该链路 ID 的代理访问日志，找不到这两个服务的日志。最合理的解释是什么？
+  options:
+  - id: not_sent_to_collector
+    text: 这两个服务的日志只写到容器输出
+  - id: errors_filtered
+    text: Doris 导出器只导入 INFO 及更低等级的日志，错误被丢弃
+  - id: logs_come_later
+    text: 日志要等链路导出完才会发送，因此总要延迟几小时
+  - id: stored_with_traces
+    text: 日志带有链路 ID，Doris 就将其写入 otel_traces
+  answer: not_sent_to_collector
+  explanation: 这两个服务可通过 docker logs 查日志。代理、cart 和 currency 等服务会把日志发给采集器。导出器不会按严重性丢弃错误，也不会因日志带链路 ID 就改写到链路表。
+passing_score_percent: 80

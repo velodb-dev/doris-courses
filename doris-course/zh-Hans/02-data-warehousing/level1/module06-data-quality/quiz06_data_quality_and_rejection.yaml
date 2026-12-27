@@ -1,0 +1,94 @@
+title: 测验 6　数据质量与表结构校验
+description: 通过六道单选题检验本模块的学习成果。校验输入字段，保留原始记录，追踪每条被拒数据的原因。
+questions:
+- id: type_check_or_business_rule
+  type: single_choice
+  objective: 区分类型检查与业务质量规则。
+  prompt: 新订单的 order_amount = -15.00，能转换成 DECIMAL，但本批要求金额非负。应怎样处理？
+  options:
+  - id: reject_under_amount_rule
+    text: 按金额规则拒绝，保留原始输入和拒绝原因
+  - id: accept_valid_decimal
+    text: 能转换为 DECIMAL，满足列类型即可接收
+  - id: change_sign
+    text: 把负号视为格式错误，改为 15.00 接收
+  - id: drop_silently
+    text: 直接删除，不在仓库保留拒绝记录
+  answer: reject_under_amount_rule
+  explanation: 类型合法仍可能违反业务约定。应保留原值和原因以便追查与修正。自行改符号会捏造源端没提供的金额，直接丢弃则无法解释。
+- id: stage_raw_text_with_input_id
+  type: single_choice
+  objective: 用文本暂存原始输入，确保每条拒收记录都能追溯。
+  prompt: 导入两周后，客服想知道某条输入为何被拒。ErrorURL 已过期。哪种设计还能回答？
+  options:
+  - id: raw_text_input_id_reason
+    text: 用文本保留原始输入和 input_id，拒绝表记录 input_id 与原因
+  - id: typed_staging_table
+    text: 使用强类型暂存表，在输入到达时直接挡住不合格值
+  - id: accepted_table_only
+    text: 只保留接收表，因为被拒绝的输入不属于有效业务数据
+  - id: keep_error_url
+    text: 把 ErrorURL 复制到备注里，客服需要时重新打开
+  answer: raw_text_input_id_reason
+  explanation: 文本保留原貌，input_id 区分每次到达，按它关联拒绝表即可查到原因。强类型入口可能丢失坏行，接收表也没有拒绝明细。保存链接不会延长日志寿命。
+- id: route_with_independent_dimension
+  type: single_choice
+  objective: 用明确的规则和独立的客户维度分流合格与拒收记录。
+  prompt: 50 条新订单输入中有 2 条的客户 ID 不在独立维护的客户维表中，其余均合规。规则要求客户必须存在。如何分流？
+  options:
+  - id: route_48_and_2
+    text: 保留 50 条原始记录，接收 48 条，注明 2 条拒绝原因
+  - id: add_missing_customers
+    text: 用订单输入把两个客户补到维表，再接收全部 50 条
+  - id: reject_whole_batch
+    text: 两个未知客户使整批不可信，拒绝全部 50 条
+  - id: accept_with_null_customer
+    text: 接收全部 50 条，把两个未知客户的 ID 改成 NULL
+  answer: route_48_and_2
+  explanation: 应逐条应用规则，保留每条原始输入。用待校验数据反向补维表会让校验失去作用，改成 NULL 会掩盖问题，整批拒绝则丢掉了 48 条合格订单。
+- id: totals_are_not_details
+  type: single_choice
+  objective: 同时检查输入覆盖率、唯一性、金额和逐行结果。
+  prompt: 接收表与源端都是 4 行，金额合计 100。有人怀疑漏了一单，又重复导入了另一笔同额订单。怎样确认？
+  options:
+  - id: compare_ids_and_fields
+    text: 逐单核对字段和每个订单号的出现次数
+  - id: totals_match_so_fine
+    text: 行数和总额都相同，已经可以断定没有漏单
+  - id: recount_rows
+    text: 等 BE 下次上报后重新统计表的总行数即可
+  - id: compare_averages
+    text: 再比较平均金额，出现重复一定会改变均值
+  answer: compare_ids_and_fields
+  explanation: 同额漏单与重复恰好抵消，行数、总额和平均值都可保持不变。只有核对每个订单的标识、出现次数和字段才能查出差异。
+- id: break_the_checks_on_purpose
+  type: single_choice
+  objective: 故意引入已知错误，验证检查能发现问题。
+  prompt: 测试人员复制一笔源订单后重跑校验。另有一项检查将事件时间与本批固定的截止时间比较。哪种判断合理？
+  options:
+  - id: duplicate_fails_restore_passes
+    text: 重复时唯一性检查失败，恢复后通过，固定截止时间不能证明实时新鲜度
+  - id: all_checks_pass
+    text: 保留副本时全部通过，说明校验能容忍少量错误，足够可靠
+  - id: cutoff_proves_freshness
+    text: 唯一性检查失败，固定截止时间则能证明表中数据已是最新
+  - id: total_check_fails
+    text: 总额检查先失败，足以证明不再需要单独检查唯一性
+  answer: duplicate_fails_restore_passes
+  explanation: 植入已知错误应触发对应检查，修复后应恢复通过。总额检查不能替代唯一性校验。固定时间只约束离线批次，无法说明今天的数据是否按时到达。
+- id: schema_change_effects
+  type: single_choice
+  objective: 在表结构变更前后检查影响范围。
+  prompt: 给表新增可空列 order_channel。日常作业用 INSERT INTO ... VALUES 写入，未列出列名。应检查什么？
+  options:
+  - id: positional_writes_break
+    text: 让写入语句列明目标列，原来按位置传值的写法可能已不匹配
+  - id: metadata_only_no_effect
+    text: 无需检查，可空列只涉及元数据，不会影响任何读写
+  - id: old_rows_get_values
+    text: 确认下一次日常导入自动为所有旧行填入 order_channel
+  - id: rebuild_table_first
+    text: 先重建表，因为新增任何列都必须重写所有数据文件
+  answer: positional_writes_break
+  explanation: 不指定列名时必须按顺序提供所有列的值。要显式列出写入列，也应检查下游 SELECT *。轻量变更可以只修改元数据，旧行的新列保留 NULL。部分类型变更等重型操作才需要重写文件。
+passing_score_percent: 80

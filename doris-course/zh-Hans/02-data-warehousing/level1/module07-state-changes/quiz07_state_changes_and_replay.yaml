@@ -1,0 +1,94 @@
+title: 测验 7　数据更新、删除与事件重放
+description: 通过六道单选题检验本模块的学习成果。处理订单状态的更新与删除，验证乱序和重放后的结果。
+questions:
+- id: three_grains
+  type: single_choice
+  objective: 区分当前状态、事件历史和原始投递各自的键与用途。
+  prompt: 某订单只有一次支付事件，因重试共投递三次。审计要分别解释最新状态、不同业务事件和每次投递。怎样分表？
+  options:
+  - id: current_history_deliveries
+    text: 按 order_id 存当前状态，按 event_id 存历史，投递日志逐次记录
+  - id: one_table_by_order
+    text: 只按 order_id 保存最新一行，最新状态足以解释全部事件
+  - id: one_table_by_event
+    text: 只按 event_id 建表记录每次投递，再按到达时间选择最新状态
+  - id: deliveries_only
+    text: 只保存投递日志，每次查询时临时重建所有事件与状态
+  answer: current_history_deliveries
+  explanation: 三个问题分别以订单、事件、投递尝试为粒度。当前表不含全量历史，按事件去重后也无法统计三次投递。只存投递日志会让每次查询都要处理去重和版本判断。
+- id: versions_decide
+  type: single_choice
+  objective: 用业务版本号处理重复和乱序事件。
+  prompt: 订单 701 的全量状态事件依次到达，版本 8 为 DELIVERED、版本 6 为 PAID、版本 7 为 SHIPPED，最后重发同一个版本 7 事件。当前表的 Sequence 列是 event_version。两张表各保留什么？
+  options:
+  - id: delivered_three_events
+    text: 当前为 DELIVERED，历史有三个不同事件
+  - id: last_arrival_wins
+    text: 当前为最后到达的 SHIPPED，历史保留四个事件
+  - id: highest_amount_wins
+    text: 当前取金额最大的事件，历史保留三个事件
+  - id: duplicate_breaks_order
+    text: 重发使当前回到 SHIPPED，历史保留四个事件
+  answer: delivered_three_events
+  explanation: Sequence 以订单的最大版本 8 为准，金额和到达顺序都不决定新旧。重发的版本 7 仍低于 8，且 event_id 已存在，历史记录只替换自身。
+- id: partial_update
+  type: single_choice
+  objective: 区分部分列更新和省略字段的整行写入。
+  prompt: 订单 52 的版本 4 状态为 CREATED，金额 75.00，地区 NORTH。版本 5 只改状态为 PAID。怎样确保金额和地区不变？
+  options:
+  - id: enable_partial_update
+    text: 开启部分列更新，写键、状态和版本，核对四个字段后恢复设置
+  - id: omit_columns_is_enough
+    text: 直接 INSERT 键、状态和版本，Doris 总会保留省略列的旧值
+  - id: write_without_version
+    text: 开启部分列更新，只传键和状态，部分更新不需要新版本
+  - id: delete_then_insert
+    text: 先删除订单，再按昨天的报表补回金额和地区并写入新状态
+  answer: enable_partial_update
+  explanation: 对写时合并的唯一键表启用 enable_unique_key_partial_update，未传列可沿用旧值，版本必须高于 4。普通整行写入会填默认值或 NULL。旧报表可能已经过时。
+- id: kinds_of_deletion
+  type: single_choice
+  objective: 区分软删除、SQL DELETE、导入删除标记与物理回收。
+  prompt: 订单付款后取消并退款。运营想让在途订单报表隐藏已取消订单，财务要保留退款记录。有人认为隐藏后会立即腾出磁盘空间。如何解释？
+  options:
+  - id: flag_delete_and_keep_facts
+    text: 标记需查询过滤，DELETE 对所有新查询生效，退款仍要保留
+  - id: delete_the_refund
+    text: 用 DELETE 同时删除订单、支付和退款记录，删除生效的同时释放磁盘
+  - id: delete_mark_frees_space
+    text: 重新导入带删除标记的订单，键消失的同时 BE 立即收回磁盘空间
+  - id: soft_delete_frees_space
+    text: 设置业务标记后所有查询都会隐藏此行，Compaction 会立即删除文件
+  answer: flag_delete_and_keep_facts
+  explanation: is_deleted 等业务标记由报表主动过滤，适合隐藏已取消订单。退款是必须保留的事实。DELETE 或导入删除标记可让键对新查询不可见，空间回收仍要等后台合并。
+- id: replay_after_interruption
+  type: single_choice
+  objective: 通过整批重放恢复中断的多表写入。
+  prompt: 工作流先写历史表，再写当前表。某个事件刚写完历史表就发生故障。怎样正确恢复两张表？
+  options:
+  - id: replay_whole_batch
+    text: 整批重放，按事件去重，按版本取最新状态
+  - id: skip_events_in_history
+    text: 只重放历史表中尚无记录的事件，已经写入的都算完成
+  - id: rebuild_current_by_time
+    text: 从历史表取每个订单最后到达的事件复制到当前表
+  - id: patch_by_hand
+    text: 根据崩溃时正在处理的那条事件手工修改当前表
+  answer: replay_whole_batch
+  explanation: 按 event_id 去重和按版本选取状态使重放具有幂等性。跳过历史表中已有的事件恰好会漏掉未完成的当前表写入。到达时间不能判断新旧，手工修复也难以重复执行。
+- id: reconcile_with_ledger
+  type: single_choice
+  objective: 用独立的支付、退款和发货记录核对当前状态。
+  prompt: 重放后 orders_current 的支付总额为 250.00，退款总额为 150.00。怎样证明这两个数字正确？
+  options:
+  - id: compare_with_independent_ledger
+    text: 逐单向独立台账核对商品、支付和退款
+  - id: replay_again
+    text: 第三次重放事件，只要总额保持不变就认为正确
+  - id: count_records
+    text: 检查历史表的记录数是否超过当前表的订单数
+  - id: non_negative_net
+    text: 检查当前每笔订单的支付额减退款额是否都非负
+  answer: compare_with_independent_ledger
+  explanation: 独立系统维护的台账不受重放影响。应逐单核对商品金额、支付和退款。幂等重放也可能稳定地重复错误结果，行数和净收款非负都不能证明金额正确。
+passing_score_percent: 80

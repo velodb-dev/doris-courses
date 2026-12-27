@@ -31,10 +31,11 @@ CHECKS = {"target-platform", "learner-identity", "source-version", "docker-daemo
           "jupyter-widget-frontend", "course-service-inventory"}
 CHECKS |= {kernel + ":" + suffix for kernel in ("doris-rta", "doris-dw", "doris-obs", "doris-ai")
            for suffix in ("notebook-bindings", "interpreter-imports-cwd-restart-docker")}
-CHECKS |= {'content:en', 'content:kk-Cyrl', 'content:ru'}
+CONTENT_LOCALES = ('en', 'kk-Cyrl', 'ru', 'zh-Hans')
+CHECKS |= {'content:' + locale for locale in CONTENT_LOCALES}
 CHECKS |= {kernel + ':' + locale + ':interpreter-imports-cwd-restart-docker'
            for kernel in ('doris-rta', 'doris-dw', 'doris-obs', 'doris-ai')
-           for locale in ('en', 'kk-Cyrl', 'ru')}
+           for locale in CONTENT_LOCALES}
 STAGES = {"preflight", "system-packages", "user-and-docker", "course-environments", "jupyter-service", "readiness"}
 REASONS = {"stage", "disk-full", "permission", "network", "dependency", "error", "completed", "suppressed"}
 ROOT = Path("/")

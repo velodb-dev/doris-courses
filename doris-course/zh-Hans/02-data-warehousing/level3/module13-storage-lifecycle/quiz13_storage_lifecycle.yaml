@@ -1,0 +1,94 @@
+title: 测验 13　存储与生命周期管理
+description: 通过六道单选题检验本模块的学习成果。按月规划分区的保留、归档和清理，验证数据能否恢复。
+questions:
+- id: partition_key
+  type: single_choice
+  objective: 根据保留规则和查询过滤的时间列划分分区。
+  prompt: 订单保留当月及之前 12 个自然月，1 月订单有时到 2 月才入库。表应怎样分区？
+  options:
+  - id: monthly_order_date
+    text: 按 order_date 所在的自然月分区
+  - id: monthly_load_time
+    text: 按导入时间的自然月分区，按月统一清理每批导入
+  - id: yearly_delete
+    text: 按年分区，对每个年度分区内过期月份做条件 DELETE
+  - id: rolling_days
+    text: 按天分区，删除早于维护日 365 天的所有分区
+  answer: monthly_order_date
+  explanation: 过期规则和查询都依据下单日期，按月分区便于整月删除。按导入时间会把迟到订单放错月。年分区内做条件删除会留下待合并的谓词。365 天和 13 个自然月是两套规则。
+- id: tablet_count
+  type: single_choice
+  objective: 解释一行数据与分区、Tablet、副本、Rowset 和 Segment 的关系。
+  prompt: 表保留 13 个月分区，每区 8 桶，每个 Tablet 有 3 个副本。SHOW TABLETS 列出多少行？
+  options:
+  - id: replicas_312
+    text: 312 行，每个 Tablet 列三份
+  - id: tablets_104
+    text: 104 行，每个 Tablet 一行，不单列副本
+  - id: partitions_13
+    text: 13 行，每个分区只对应一个 Tablet
+  - id: buckets_24
+    text: 24 行，所有分区共享相同的桶和副本
+  answer: replicas_312
+  explanation: 每个分区的每个桶对应一个 Tablet，13 × 8 = 104。每个副本一行，共 104 × 3 = 312 行。实际排查时可用分区子句缩小范围。
+- id: lagging_count
+  type: single_choice
+  objective: 用 SHOW PARTITIONS、SHOW TABLETS 和 SHOW CREATE TABLE 留存变更前后的证据。
+  prompt: 刚导入数据，SHOW PARTITIONS 中 1 月的 VisibleVersion 已上升，RowCount 却是 -1。现在怎样统计 1 月行数？
+  options:
+  - id: count_partition
+    text: 对 p202501 分区直接查询 COUNT(*)
+  - id: trust_minus_one
+    text: 把 -1 当作空分区，表示目前还没有行
+  - id: tablet_rowcount
+    text: 读 SHOW TABLETS 的 RowCount，它随每次导入实时计数
+  - id: show_create
+    text: 读 SHOW CREATE TABLE，其中列有各分区的实际行数
+  answer: count_partition
+  explanation: 可见版本已更新，RowCount 和 DataSize 需等 BE 周期性上报，约一分钟。-1 表示尚未上报。SHOW TABLETS 也依赖上报，SHOW CREATE TABLE 只显示定义。
+- id: truncate_stages
+  type: single_choice
+  objective: 区分查询可见性、元数据变更和空间回收，解释 Compaction 的作用。
+  prompt: TRUNCATE TABLE ... PARTITION (p202501) 刚返回时，发生了什么？
+  options:
+  - id: visible_and_id
+    text: 新查询看不到一月数据，分区换了 ID，旧文件留在回收站
+  - id: space_freed
+    text: 一月占用的空间已释放，所有分区文件已被立即删除
+  - id: after_compaction
+    text: 查询仍然看到一月订单，直到 Compaction 完成
+  - id: same_id
+    text: 一月数据已清空，分区原地清理，PartitionId 没有变化
+  answer: visible_and_id
+  explanation: 清空操作用同名的新空分区替换旧分区，ID 改变并立即对查询生效。旧分区在回收站保留一段时间，之后才清理文件。这个过程无需等待 Compaction。
+- id: recover_by_id
+  type: single_choice
+  objective: 从回收站恢复删除或清空的分区，判断何时必须依赖备份或归档。
+  prompt: 一小时前误清空了一月分区，替代它的空分区尚未收到新行。怎样恢复？
+  options:
+  - id: drop_then_recover_id
+    text: 先删除空分区，再用清空前记录的 ID 执行 RECOVER PARTITION p202501
+  - id: recover_by_name
+    text: 只需按名称执行 RECOVER PARTITION p202501 FROM 表名，就能取回有数据的那份
+  - id: restore_needed
+    text: 只能依赖备份，因为被清空的分区不会进入回收站
+  - id: truncate_again
+    text: 再次清空同一分区，将自动换回回收站中的旧分区
+  answer: drop_then_recover_id
+  explanation: 旧分区默认在回收站保留一天。同名空分区会阻止恢复。删掉空分区后，回收站有两份同名分区，只按名称会恢复最近删除的空分区，必须指定原 ID。超过保留期或使用 FORCE 后需依靠备份。
+- id: runbook
+  type: single_choice
+  objective: 编写包含范围、检查、证据和已验证恢复路径的维护手册。
+  prompt: 按 13 个月保留规则移除 2025 年 1 月时，哪份操作方案完整？
+  options:
+  - id: complete
+    text: 限定 p202501，记录 ID、版本和行数，回读归档后删除，再核查
+  - id: force_drop
+    text: 对 p202501 使用 FORCE 立即释放空间，出错再从回收站找回
+  - id: truncate_table
+    text: 清空整张表，再导入要保留的 13 个月，无需记录操作前状态
+  - id: delete_rows
+    text: DELETE 早于 2025 年 2 月的订单，检查磁盘占用下降，不留归档
+  answer: complete
+  explanation: 先明确影响范围并记录证据，回读归档验证恢复路径，操作后再检查。FORCE 绕过回收站，清空整表会波及保留月份，DELETE 也不保证立即释放空间。没有归档时误删难以恢复。
+passing_score_percent: 80

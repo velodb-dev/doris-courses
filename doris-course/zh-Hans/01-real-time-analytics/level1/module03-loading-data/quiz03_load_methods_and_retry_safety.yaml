@@ -1,0 +1,94 @@
+title: 测验 3　将数据导入 Apache Doris
+description: 通过六道单选题检验本模块的学习成果。根据数据源、时延、重放和重试要求选择导入方式。
+questions:
+- id: choose_load_method
+  type: single_choice
+  objective: 根据来源、数据量、延迟、转换与重试要求选择导入方式。
+  prompt: 每小时要把 S3 上一批已确定的 Parquet 对象写入内表，同时筛选列并改名。优先选择哪种方式？
+  options:
+  - id: s3_insert_select
+    text: 用 INSERT INTO SELECT 从 S3 TVF 读取并转换
+  - id: stream_load_each
+    text: 任务先下载每个对象，再用 Stream Load 通过 HTTP 推送
+  - id: routine_load_s3
+    text: 创建 Routine Load 作业，持续消费存储桶里的对象
+  - id: group_commit_s3
+    text: 用 Group Commit 把每小时的对象合成一次导入事务
+  answer: s3_insert_select
+  explanation: S3 TVF 可直接读取现有对象，SQL 完成转换，INSERT 将结果写入内表。Stream Load 适合客户端推送有限批次，Routine Load 消费 Kafka，Group Commit 负责合并小写入。
+- id: choose_group_commit_mode
+  type: single_choice
+  objective: 区分 Stream Load、S3 TVF 配合 `INSERT INTO SELECT`、Routine Load 和 Group Commit。
+  prompt: 30 个工作进程频繁向同一张表发起极小的 Stream Load 请求，事务开销和版本压力上升。每次请求必须等数据可见才能返回。应先尝试什么？
+  options:
+  - id: sync_group_commit
+    text: 继续用 Stream Load，开启同步 Group Commit
+  - id: async_group_commit
+    text: 启用 Group Commit 的 async_mode，将每次响应视为数据已可见
+  - id: s3_tvf
+    text: 先将每个小批次写入对象存储，再通过 S3 TVF 导入
+  - id: routine_load
+    text: 创建不依赖 Kafka 的 Routine Load 作业来合并 HTTP 请求
+  answer: sync_group_commit
+  explanation: Group Commit 在服务端合并兼容的小批量 Stream Load 和 INSERT，减少 FE 处理的事务和版本。sync_mode 等事务提交且数据可见才返回，async_mode 写入预写日志即可返回。
+- id: interpret_quality_rejection
+  type: single_choice
+  objective: 用 Stream Load 导入本地 CSV 并解读同步返回的 JSON。
+  prompt: 一次 Stream Load 发送 10 行，设 strict_mode:true 和 max_filter_ratio:0，未设置 where 请求头。一个 revenue 值为 not-a-number。JSON 响应会显示什么？
+  options:
+  - id: reject_transaction
+    text: Status 为 Fail，过滤 1 行，10 行均未提交
+  - id: partial_commit
+    text: Status 为 Success，大多数行有效，导入 9 行
+  - id: cast_to_zero
+    text: Status 为 Success，坏值转成 0.00，导入 10 行
+  - id: where_rejection
+    text: Status 为 Fail，过滤比例充当 where，10 行都未选中
+  answer: reject_transaction
+  explanation: 严格模式下该文本无法转为 DECIMAL，因而被过滤。允许的过滤比例为零，整个事务失败。可在 ErrorURL 有效期内查看坏行。未选中行指被 where 排除的合法行。
+- id: distinguish_s3_tvf_insert
+  type: single_choice
+  objective: 用 S3 TVF 查询 Parquet 文件并将结果写入内表。
+  prompt: 关于 S3 TVF 与 INSERT INTO SELECT，哪一项正确？
+  options:
+  - id: correct_s3_boundary
+    text: S3 TVF 读文件，INSERT INTO SELECT 写表
+  - id: tvf_persists
+    text: SELECT FROM S3(...) 已经把文件复制到 BE，INSERT 只改名
+  - id: tvf_tracks_offsets
+    text: S3 TVF 像 Routine Load 跟踪 Kafka 位点一样记录对象偏移量
+  - id: insert_reuses_label
+    text: INSERT INTO SELECT 自动复用 Stream Load 的标签，重跑不会重复
+  answer: correct_s3_boundary
+  explanation: S3 TVF 为当前查询解析远端对象，INSERT 才创建写入内表的事务。未指定 WITH LABEL 时直接重跑可能重复导入。生产中可使用标签，或记录对象清单并设计幂等目标表。
+- id: reason_about_routine_load
+  type: single_choice
+  objective: 判断何时用 Routine Load 持续消费 Kafka 消息，说明它如何记录进度。
+  prompt: Kafka 主题持续接收嵌套 JSON。哪种设计及恢复机制正确？
+  options:
+  - id: routine_mapping_offsets
+    text: Routine Load 用 jsonpaths 映射数据，将行和位点一起提交
+  - id: s3_jsonpaths
+    text: S3 TVF 用 jsonpaths 解析，暂停时保存 Kafka 中的字节位置
+  - id: stream_label_offsets
+    text: 所有新消息都复用同一个永久 Stream Load 标签，不断追加
+  - id: group_commit_consumer
+    text: 让 Group Commit 消费主题，在每次提交后删除对应消息
+  answer: routine_mapping_offsets
+  explanation: Doris 管理的 Routine Load 持续消费 Kafka。jsonpaths 提取嵌套字段，COLUMNS 映射到表，每个微批次将数据与位点一起提交，恢复时从已提交的位点继续。其余方式都不消费 Kafka。
+- id: retry_stream_load
+  type: single_choice
+  objective: 核对导入和过滤行数，识别失败并安全重试。
+  prompt: 客户端带标签发送了 1,024 行 Stream Load 数据，却丢失了 HTTP 响应，无法确定是否提交。应如何处理？
+  options:
+  - id: same_label
+    text: 用原标签重发相同字节，核对状态和行数
+  - id: new_label
+    text: 改用新标签重发相同字节，让 Doris 认作同一批次
+  - id: insert_select
+    text: 改用 INSERT INTO SELECT，复用之前的导入事务
+  - id: publish_kafka
+    text: 发布到 Kafka，依靠 Routine Load 自动消除相同业务行
+  answer: same_label
+  explanation: 若首次已提交，原标签重试会返回 Label Already Exists，且 ExistingJobStatus 为 FINISHED，行数不变。换标签会新建事务，明细表可能重复追加。其他导入路径也无法识别原批次。
+passing_score_percent: 80

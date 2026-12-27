@@ -1,0 +1,94 @@
+title: 测验 2　深入理解 Apache Doris 架构
+description: 通过六道单选题检验本模块的学习成果。从 FE 制订计划、BE 执行查询入手，分析分区、分桶和 Tablet 对扫描量的影响。
+questions:
+- id: trace_query_execution
+  type: single_choice
+  objective: 追踪 FE 制订计划、分发计划片段和 BE 执行查询的全过程。
+  prompt: 哪一项正确描述了 Doris 执行分析查询的过程？
+  options:
+  - id: client_fragments
+    text: MySQL 客户端把 SQL 拆成计划片段并发送给 Tablet
+  - id: be_plans_fe_scans
+    text: BE 制订分布式计划，FE 扫描 Segment 并返回结果
+  - id: fe_plans_be_executes
+    text: FE 规划并分发计划片段，BE 通过物理算子执行
+  - id: fe_executes_all
+    text: FE 独自完成扫描和聚合，BE 只保存 SQL 元数据
+  answer: fe_plans_be_executes
+  explanation: 客户端只发送 SQL。FE 解析、分析、优化并分发查询计划，各 BE 通过扫描、过滤、Exchange 和聚合等算子执行分给自己的片段。
+- id: columnar_and_vectorized
+  type: single_choice
+  objective: 解释列式存储与向量化执行如何减少扫描开销。
+  prompt: 一张表有七列、数百万行。统计一天营收只用到 event_time 和 revenue 两列。列式存储和向量化执行如何减少工作量？
+  options:
+  - id: columns_and_batches
+    text: 只扫描这两列，算子分批处理列值
+  - id: row_index
+    text: 列存为每行建索引，因此只读符合条件的行
+  - id: stored_sum
+    text: 向量化预存了汇总值，查询不必读取表中数据
+  - id: rows_together
+    text: 列存把整行放在一起，向量化负责压缩这些行
+  answer: columns_and_batches
+  explanation: 同列数据放在一起，扫描时可以跳过无关的五列。算子间批量传递列值，降低逐行过滤和求和的开销。这里没有逐行建索引或预先求和。
+- id: storage_hierarchy_compaction
+  type: single_choice
+  objective: 说明表、分区、Tablet、Rowset 与 Segment 的层级关系以及 Compaction 的作用。
+  prompt: 表的存储层次、导入事务与 Compaction 之间有什么关系？
+  options:
+  - id: segment_contains_tablet
+    text: 每个 Segment 包含多个 Tablet，Compaction 把分区合成一张表
+  - id: load_adds_rowsets
+    text: 导入给涉及的 Tablet 添加 Rowset，Compaction 在各 Tablet 内合并 Rowset
+  - id: rowset_global
+    text: 每次导入只生成一个全表共享的 Rowset，所有分区和 Tablet 都使用它
+  - id: compaction_changes_result
+    text: Compaction 在无关的 Tablet 之间移动行，改变后续查询的结果
+  answer: load_adds_rowsets
+  explanation: 分区内每个桶对应一个 Tablet。一次导入在写入的每个 Tablet 中产生带版本的 Rowset，其中包含不可变的 Segment。后台合并只在同一 Tablet 内进行，减少小 Rowset 的数量，查询结果保持不变。
+- id: choose_table_model
+  type: single_choice
+  objective: 比较明细、唯一键和聚合模型处理重复键的方式。
+  prompt: 三张表都收到键值相同的第二行。按“保存全部事件、保留最新状态、累加指标”的顺序，分别应选什么模型？
+  options:
+  - id: correct_models
+    text: Duplicate Key、Unique Key、Aggregate Key
+  - id: duplicate_unique
+    text: Unique Key、Duplicate Key、Aggregate Key
+  - id: aggregate_detail
+    text: Aggregate Key、Unique Key、Duplicate Key
+  - id: all_reject
+    text: 三种模型都会像 MySQL 主键一样拒绝重复键
+  answer: correct_models
+  explanation: 明细模型保留每行，键只决定排序。唯一键模型每个键展示一行当前状态。聚合模型用建表时声明的函数合并值列。
+- id: choose_physical_design
+  type: single_choice
+  objective: 区分分区、分桶、排序键和前缀索引的用途。
+  prompt: 查询事件表时限定一天的时间范围，并精确匹配 user_id。怎样让各项物理设计各尽其用？
+  options:
+  - id: correct_design
+    text: 按天分区，按 user_id 哈希分桶，把过滤列置于排序键前部
+  - id: all_prefix
+    text: 只加长前缀索引，用它代替分区、分桶和排序键
+  - id: random_user_pruning
+    text: 随机分桶，让 FE 按 user_id 裁剪 Tablet、按 event_id 裁剪分区
+  - id: partition_uniqueness
+    text: 按 user_id 分区保证用户唯一，再用前缀索引排除其他分区
+  answer: correct_design
+  explanation: 按天分区排除其他日期，哈希分桶排除不含该用户的 Tablet，前缀索引再缩小桶内读取范围。随机分桶不能按键裁剪，分区不保证唯一性，前缀索引也不负责裁剪分区。
+- id: interpret_explain_profile
+  type: single_choice
+  objective: 结合 `EXPLAIN` 和查询 Profile 区分计划裁剪范围和实际扫描量。
+  prompt: EXPLAIN 显示 partitions=1/26、tablets=1/10 和扫描谓词，Query Profile 显示扫描行数比之前少。哪一结论有依据？
+  options:
+  - id: pruning_and_runtime
+    text: FE 在计划中裁剪了分区和 Tablet，Profile 证实 BE 实际少读了数据
+  - id: result_changed
+    text: Doris 跳过了满足过滤条件的行，导致查询加快但结果发生变化
+  - id: compaction_ran
+    text: 执行期间发生了 Compaction，每个被读取的 Tablet 恰好只剩一个 Rowset
+  - id: pushdown_only
+    text: 出现扫描谓词说明所有分区和 Tablet 都读过，没有发生裁剪
+  answer: pruning_and_runtime
+  explanation: 计划排除了 25 个分区，在选中日期的 10 个 Tablet 中只读 1 个。Profile 才记录实际扫描量。靠近存储层执行谓词和裁剪是两个环节，减少读取仍应得到相同结果。
+passing_score_percent: 80

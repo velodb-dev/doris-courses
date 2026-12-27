@@ -39,7 +39,7 @@ jobs:
         run: |
           python tools/check_content_contract.py --root contracts/v2/examples
           python tools/check_content_contract_v2.py --root contracts/v2/examples --allow-fixture
-      - name: Build native trilingual course files twice from the exact commit
+      - name: Build all registered course languages twice from the exact commit
         run: |
           SOURCE_REF=$(git rev-parse HEAD)
           BUILD_ROOT=$(mktemp -d)

@@ -1,0 +1,94 @@
+title: 测验 11　面向 BI 和 AI 的数据接口与使用边界
+description: 通过六道单选题检验本模块的学习成果。用语义视图向报表和模型提供数据，检查指标含义和数据时效。
+questions:
+- id: semantic_view
+  type: single_choice
+  objective: 设计列名稳定、粒度单一且度量含义明确的语义视图。
+  prompt: BI 团队要做每日订单仪表板。应向他们提供什么接口？
+  options:
+  - id: semantic_view
+    text: 每天一行的视图，指标有名称，文档明确含义和负责人
+  - id: fact_table
+    text: 直接开放订单事实表，让每张图按自身需要汇总
+  - id: service_rows
+    text: 提供按日期和地区汇总的服务表，让仪表板逐行当作一天
+  - id: wide_view
+    text: 提供每单一行且包含全部列的视图，以后不必再建新接口
+  answer: semantic_view
+  explanation: 语义视图发布固定粒度和指标口径，使图表使用同一定义。读事实表会让每张图重复实现规则，地区行当作日期会重复计数，每单一行也不是日报粒度。
+- id: ratio_over_days
+  type: single_choice
+  objective: 区分仪表板的维度、可加度量和比率。
+  prompt: 仪表板中 1 月 1 日有 9 单，average_order_amount 为 133.33，1 月 2 日有 1 单，均值为 110.00。两天合并的平均订单金额是多少？
+  options:
+  - id: recompute
+    text: 总金额除以总订单数，1310.00 / 10 = 131.00
+  - id: average_ratios
+    text: 日均值再平均，即 (133.33 + 110.00) / 2 = 121.67
+  - id: sum_ratios
+    text: 把两天的均值相加，因为指标可以跨日期累加
+  - id: higher_ratio
+    text: 取两个均值中较高的一个，因为比率不能跨天合并
+  answer: recompute
+  explanation: 比率不能直接相加。应分别合并分子和分母再相除。对日均值做简单平均会让第二天的 1 单和第一天的 9 单拥有相同权重。
+- id: checks_fail_on_purpose
+  type: single_choice
+  objective: 检查行数、空值、日期和总额，并验证接口与时效检查能发现故障。
+  prompt: 语义视图的发布检查一直通过。实验 11 为什么还要检查一个故意损坏的副本，并把时效检查日期设为 1 月 9 日？
+  options:
+  - id: prove_checks
+    text: 确认检查确实能识别已知的结构和时效问题
+  - id: fix_view
+    text: 检查失败时用损坏副本替换已发布视图，从而修复它
+  - id: time_checks
+    text: 测量检查耗时，检查缓慢就算失败
+  - id: business_clock
+    text: 1 月 9 日是业务系统的真实日期，证明视图已延迟七天
+  answer: prove_checks
+  explanation: 缺列副本应被结构检查拒绝，滞后七天的数据应被时效检查拒绝。副本用后删除，不影响正式视图。1 月 9 日是教学设定，实际应依据业务时钟和约定判断。
+- id: calendar_features
+  type: single_choice
+  objective: 按日历准备特征输入，说明为何还不能据此评价模型准确率。
+  prompt: 模型按天读取特征。已知 1 月 3 日没有订单，特征投影该怎样表示这一天？
+  options:
+  - id: zero_row
+    text: 补日历行，订单数为 0，均值为 NULL，并标记无订单
+  - id: no_row
+    text: 不生成行，因为语义视图当天无行，缺失就代表没有订单
+  - id: zero_average
+    text: 生成一行，订单数为 0，均值填 0.00，避免模型看到 NULL
+  - id: proves_accuracy
+    text: 设置无订单标志即可证明模型能准确预测没有订单的日期
+  answer: zero_row
+  explanation: 从日历出发可以保留每天的输入。没有订单时均值无定义，缺行还可能是数据未到。特征投影只负责准备并校验输入，预测准确性由模型负责人评估。
+- id: who_checks_what
+  type: single_choice
+  objective: 明确 Doris、BI 工具和 AI 应用各自须验证的内容。
+  prompt: 仪表板查询在 200 ms 内返回。哪项结论正确？
+  options:
+  - id: speed_only
+    text: 只说明响应快，时效与准确性还需分别检查，包括 BI 侧
+  - id: fresh
+    text: 数据一定新鲜，因为响应快说明读取的是表中最新的行
+  - id: correct
+    text: 数字一定正确，因为 Doris 已校验图表使用的业务定义
+  - id: tool_free
+    text: BI 工具无需再检查，Doris 已验证每张图显示的数字
+  answer: speed_only
+  explanation: 时延只衡量响应速度。刷新、迟到数据和 BI 缓存影响时效，口径与图表过滤影响准确性。Doris 执行 SQL，BI 侧仍需管理过滤条件、缓存和用户权限。
+- id: mcp_boundary
+  type: single_choice
+  objective: 通过独立 MCP 服务器和只能读取已发布视图的账户约束 AI 工具。
+  prompt: 团队通过 Doris MCP Server 将 AI 助手接入 Doris。怎样约束助手可以读取的范围？
+  options:
+  - id: readonly_account
+    text: 服务端用仅能读取已发布视图的账号连接，并叠加自身限制
+  - id: root_with_filters
+    text: 服务端用 root 连接，依靠工具过滤和行数限制阻止访问明细
+  - id: inside_fe
+    text: 服务端运行在 FE 内，Doris 会自动应用助手自身的权限
+  - id: prompt_rules
+    text: 提示词列出允许读取的表，无需调整任何数据库账号
+  answer: readonly_account
+  explanation: MCP Server 是通过 MySQL 协议连接的独立服务。数据库账号权限限定可读对象，即使助手生成了其他 SQL 也不能越权。工具过滤可作补充，提示词或 root 连接上的过滤不能替代授权。
+passing_score_percent: 80

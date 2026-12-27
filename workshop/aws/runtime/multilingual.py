@@ -212,13 +212,15 @@ def validate_binding(value):
             or len({registry[tag]['kernel'] for tag in profiles}) != len(profiles)):
         raise ValueError('content: unknown, duplicate or overlapping profiles')
     capabilities = {ABI: CAPABILITIES, FILES_ABI: FILES_CAPABILITIES}.get(value['abi'])
-    # Preserve the original immutable overlay contract. Native files allow
-    # either translation, or both, with English as the canonical source.
-    supported = [['en', 'kk-Cyrl']]
+    # The historical overlay is fixed. File releases can install any nonempty
+    # subset of translations after English, preserving the publisher's order.
+    valid_locales = locales == ['en', 'kk-Cyrl']
     if value['abi'] == FILES_ABI:
-        supported += [['en', 'ru'], ['en', 'kk-Cyrl', 'ru'], ['en', 'ru', 'kk-Cyrl']]
+        valid_locales = (isinstance(locales, list) and len(locales) >= 2 and locales[0] == 'en'
+                         and all(tag in ('kk-Cyrl', 'ru', 'zh-Hans') for tag in locales[1:])
+                         and len(set(locales)) == len(locales))
     if (capabilities is None or value['capabilities'] != capabilities
-            or locales not in supported
+            or not valid_locales
             or value['default_locale'] not in locales or set(value['locale_digests']) != set(locales)):
         raise ValueError('content: unsupported ABI, profile, capability or language set')
     if not re.fullmatch('[0-9a-f]{40}', value['source_ref']):

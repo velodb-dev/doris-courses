@@ -31,7 +31,7 @@ def main():
 
     try:
         files, package = producer.build_tree(WorkingFiles(), [
-            'real-time-analytics-complete', 'data-warehousing-complete', 'observability-complete'], ['en', 'kk-Cyrl', 'ru'])
+            'real-time-analytics-complete', 'data-warehousing-complete', 'observability-complete'], contract.LOCALES)
         with tempfile.TemporaryDirectory(prefix='course-source-check-') as directory:
             tree = Path(directory) / 'tree'
             write_tree(files, tree)

@@ -1,0 +1,8 @@
+schema_version: 1
+title: Apache Doris 实战课程
+description: 通过免费动手实验，学习如何使用 Apache Doris 做实时分析、构建数据仓库和排查线上故障。
+courses:
+- doris-course/zh-Hans/01-real-time-analytics/course.yaml
+- doris-course/zh-Hans/02-data-warehousing/course.yaml
+- doris-course/zh-Hans/03-observability/course.yaml
+programs: []

@@ -1,0 +1,94 @@
+title: 测验 9　Apache Doris 的分片、副本与分布式执行
+description: 通过六道单选题检验本模块的学习成果。分析分片与副本的分布、连接时的数据移动和节点故障对可用性的影响。
+questions:
+- id: tablets_and_replicas
+  type: single_choice
+  objective: 说明分区、分桶、Tablet 和副本的关系并计算各自数量。
+  prompt: 一张表有 2 个分区，每区 4 桶，replication_num = 3，有 3 个可用 BE。基础索引有多少逻辑 Tablet 和物理副本？SQL 怎样计算业务行？
+  options:
+  - id: tablets_8_replicas_24
+    text: 8 个 Tablet、24 个副本，每条业务行计一次
+  - id: tablets_24_replicas_8
+    text: 24 个 Tablet、8 个副本，每条业务行计三次
+  - id: tablets_8_replicas_8
+    text: 8 个 Tablet、8 个副本，三个 BE 共享每个副本
+  - id: tablets_6_replicas_18
+    text: 6 个 Tablet、18 个副本，按分区数和 BE 数计算
+  answer: tablets_8_replicas_24
+  explanation: 基础索引有 2 × 4 = 8 个 Tablet，每个 3 份，共 24 个副本。扫描对所需的每个 Tablet 读取一份即可。其他索引有自己的 Tablet。
+- id: expansion_moves_replicas
+  type: single_choice
+  objective: 解释新增 BE 为何只需移动现有副本就能重新均衡数据。
+  prompt: 在两个 BE 上创建了有 2 个分区、每区 6 桶、双副本的表。新增第三个 BE 后，调度器把一些已有副本迁过去。什么发生了变化？
+  options:
+  - id: placement_changed_only
+    text: 仅位置变化，12 个 Tablet 仍各两份
+  - id: partitions_split
+    text: 各分区重新拆分，现有 18 个逻辑 Tablet
+  - id: key_replaced
+    text: 分布键被替换为最有利于 BE 均衡的列
+  - id: rows_copied
+    text: 第三个 BE 增加了可读版本，SQL 返回更多行
+  answer: placement_changed_only
+  explanation: 新 BE 提供了新的副本放置位置。调度器复制部分副本并移除旧位置的副本，保持副本数、分区边界、桶数和分布键不变。Alive = true 也不代表均衡已结束。
+- id: fe_failure_and_reconnect
+  type: single_choice
+  objective: 区分 FE 元数据选举与故障后的客户端重连。
+  prompt: 三个 Follower FE 组成投票组，客户端直连当前 Master。Master 停机后，余下两个 FE 保持多数派，单个 HAProxy 可连通二者。应用会遇到什么？
+  options:
+  - id: session_migrates
+    text: 原 TCP 会话自动转移到新 Master，无需重连
+  - id: session_fails_then_reconnect
+    text: 原会话断开，可通过 HAProxy 新建连接访问健康 FE
+  - id: haproxy_elects_master
+    text: HAProxy 选出新 Master 并修复元数据后才接收 SQL
+  - id: proxy_proves_availability
+    text: 只要代理可达就能保证 FE 多数派和所有查询可用
+  answer: session_fails_then_reconnect
+  explanation: 多数派可选出新 Master，已有 TCP 会话却不能迁移。应用可通过代理或多地址驱动重连。HAProxy 负责路由和 TCP 健康检查，不参与选举，单个代理本身也可能成为单点故障。
+- id: replicas_and_scan_tasks
+  type: single_choice
+  objective: 从选中的 Tablet 追踪到 Profile 中 BE 实际执行的扫描任务。
+  prompt: 元数据显示 T7 存在 BE-A 和 BE-B 上。某次 Profile 只在 BE-B 的一个 Fragment Instance 下显示扫描了 T7，那里有两个 PipelineTask。如何理解？
+  options:
+  - id: one_replica_scanned
+    text: 本次读取 BE-B 上的副本，PipelineTask 是执行任务
+  - id: tasks_are_replicas
+    text: 两个 PipelineTask 表示 BE-B 还保存了两个副本
+  - id: every_replica_scans
+    text: BE-A 也扫描了 T7，因为所有副本每次都会参与查询
+  - id: partial_rows
+    text: 只读一份会改变粒度，因此只有 T7 的部分行进入结果
+  answer: one_replica_scanned
+  explanation: 元数据说明可选位置，按主机查看 Profile 才知道实际位置。FE 选择一个健康副本以免重复读取。Fragment Instance 和 PipelineTask 是执行单位，下一次查询可能选择不同副本。
+- id: majority_and_recovery
+  type: single_choice
+  objective: 应用默认的多数派写入规则，区分 BE 在线和副本追平。
+  prompt: 默认多数派规则下，一个持有副本的 BE 停机。A 表双副本，B 表三副本，未调整导入阈值。BE 重启时 SHOW BACKENDS 立即显示 Alive = true。哪项正确？
+  options:
+  - id: table_a_blocked_table_b_commits
+    text: B 可凭两份提交，A 不行，恢复后还要检查副本版本
+  - id: both_commit
+    text: 两表都能提交，因为任何表只剩一份也算多数派
+  - id: only_table_a_commits
+    text: 只有 A 能提交，因为副本少意味着所需确认也少
+  - id: alive_proves_latest
+    text: Alive = true 已证明重启节点上的副本都是最新版本
+  answer: table_a_blocked_table_b_commits
+  explanation: 默认需超过半数，A 要 2/2，B 要 2/3。心跳可在副本追赶完成前恢复，须核实各副本版本。显式配置 min_load_replica_num 会改变这一规则。
+- id: bucket_shuffle_or_colocate
+  type: single_choice
+  objective: 解释 Bucket Shuffle 和 Colocate Join 如何减少分布式连接的数据传输。
+  prompt: 事件表按 user_id 哈希分 8 桶。用户表甲随机分桶，乙也按 user_id 哈希分 8 桶且副本数相同，但未与事件表加入同一 Colocation Group。按 user_id 等值连接，能推断什么？
+  options:
+  - id: bucket_shuffle_not_colocate
+    text: 可用 Bucket Shuffle 重分布用户行，两张用户表均不满足 Colocate
+  - id: random_auto_colocated
+    text: 甲自动满足 Colocate，因为连接键就是 user_id
+  - id: matching_ddl_colocates
+    text: 乙自动满足 Colocate，因为桶列和桶数相同
+  - id: different_join_types
+    text: 两种策略都会改变 INNER JOIN 的逻辑连接类型
+  answer: bucket_shuffle_not_colocate
+  explanation: Bucket Shuffle 可保留事件表布局，把用户行送到对应桶。Colocate 还要求同一稳定的共置组，兼容的分布和副本配置本身不足以保证物理共置。数据移动策略不改变逻辑语义。
+passing_score_percent: 80

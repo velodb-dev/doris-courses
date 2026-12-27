@@ -1,0 +1,94 @@
+title: 测验 9　数仓建模与表连接
+description: 通过六道单选题检验本模块的学习成果。设计订单事实表和维度表，检查连接是否遗漏或重复计算订单。
+questions:
+- id: declare_grain
+  type: single_choice
+  objective: 连接前说明事实表和维度表各自的粒度。
+  prompt: 分析师连接订单事实表和支付表来展示每单已付金额，却发现部分订单的订单金额翻倍。首先应明确什么？
+  options:
+  - id: grains
+    text: 事实表一行一单，支付表一行一次支付，一单付两次就匹配两行
+  - id: join_type
+    text: 必须用 LEFT JOIN，它能保证连接前后左表的行数一致
+  - id: distinct_sum
+    text: 必须用 SUM(DISTINCT order_amount)，无论怎样连接每单都只计一次
+  - id: more_buckets
+    text: 两张表都需要更多桶，桶数不足会让连接重复返回行
+  answer: grains
+  explanation: 粒度不同导致订单金额随支付行重复。左连接仍会产生多次匹配，按金额去重会误合并不同的同额订单。分桶只影响分布，不决定关联结果。
+- id: model_for_source
+  type: single_choice
+  objective: 根据源数据是追加记录还是替换当前状态，选择模型和键。
+  prompt: CRM 在客户信息变更时重发完整的当前记录。仓库每个客户只需一条当前记录。哪种表合适？
+  options:
+  - id: unique_customer
+    text: 以 customer_id 为键的唯一键表，新记录替换旧记录
+  - id: duplicate_customer
+    text: 以 customer_id 为键的明细表，保证每位客户只有一行
+  - id: aggregate_sum
+    text: 聚合表对客户各项属性求和，累加得到当前信息
+  - id: duplicate_with_count
+    text: 用明细表，在每张报表用 COUNT(DISTINCT customer_id) 隐藏重复
+  answer: unique_customer
+  explanation: 当前状态需按业务键替换。明细表保留所有行，键只用于排序。姓名、地区等属性不能相加。报表中统计不同客户数无法消除维表重复匹配造成的金额放大。
+- id: three_join_checks
+  type: single_choice
+  objective: 用行数、不同键数和金额检查连接是否丢行或重复。
+  prompt: 11 笔订单与客户维表内连接后仍有 11 行，能否证明连接正确？
+  options:
+  - id: not_yet
+    text: 还要查去重订单数和金额，漏单与重复可能抵消
+  - id: yes_rows
+    text: 能，连接前后行数相同，说明没有遗漏或重复订单
+  - id: yes_inner
+    text: 能，内连接只会减少行数，11 行说明一行也没有丢
+  - id: check_plan
+    text: 只能看执行计划，广播保留每笔订单，双边重分布可能丢单
+  answer: not_yet
+  explanation: 实验 9 的错误维表产生 11 行，却只有 10 笔不同订单，金额从 1510.00 变成 1410.00。内连接既会丢掉未匹配行，也会放大多次匹配行。分布策略只改变数据移动方式。
+- id: find_missing
+  type: single_choice
+  objective: 用左连接或反连接找出缺少维度记录的事实。
+  prompt: 部分订单可能引用了客户维表中尚不存在的客户。如何列出这些订单？
+  options:
+  - id: left_is_null
+    text: 订单左连接维表，保留维表键 IS NULL 的行
+  - id: inner_is_null
+    text: 订单内连接维表，保留维表键 IS NULL 的行
+  - id: compare_counts
+    text: 比较订单与维表的 COUNT(*)，行数差就是缺失客户数
+  - id: dimension_first
+    text: 维表左连接订单，保留没有订单的客户
+  answer: left_is_null
+  explanation: 左连接为未匹配订单的维表列补 NULL，筛选后得到反连接效果。内连接会丢掉这些订单。11 笔订单与 663 个客户的行数不能直接比较。交换两表则找出没有订单的客户。
+- id: read_join_plan
+  type: single_choice
+  objective: 从 EXPLAIN 读取连接类型和分布方式，说明哪些指标还需要实测。
+  prompt: '订单事实表与客户维表的 EXPLAIN 显示 join op: INNER JOIN(BROADCAST)[]。这说明什么？'
+  options:
+  - id: broadcast_plan
+    text: 计划把客户数据广播给各订单扫描实例
+  - id: measured_fast
+    text: 这次连接一定很快，因为广播始终快于双边重分布
+  - id: colocated
+    text: 两表按 customer_id 哈希分桶，因此一定实现了共置
+  - id: keeps_unmatched
+    text: 广播连接属于左外连接，会保留找不到客户的订单
+  answer: broadcast_plan
+  explanation: INNER JOIN 指逻辑连接类型，BROADCAST 指计划中的数据分发方式。广播大表可能很贵，计划不能证明实际速度。共置还需要共置组，计划会显示 COLOCATE。
+- id: layers_rebuild
+  type: single_choice
+  objective: 将原始投递、校验后的明细和汇总分层存放，支持逐层重建。
+  prompt: 一个批次含格式错误的金额、重复支付和旧版本订单。怎样既保留证据，又让重跑产生同一份报表？
+  options:
+  - id: rebuild_layers
+    text: ODS 保留每次投递，DWD 按业务键和版本处理，DWS 和 ADS 从 DWD 重建
+  - id: final_only
+    text: 只保留发布的汇总结果，每批到达时向其中追加本批合计
+  - id: clean_in_place
+    text: 直接在原始记录上修正，只用一张表保存清洗后的数据
+  - id: summary_from_ods
+    text: 直接汇总投递记录，把每次投递都计作一笔订单
+  answer: rebuild_layers
+  explanation: ODS 保留包括错误金额在内的原貌，便于修正规则后重跑。DWD 按版本处理订单、按 ID 处理支付。由此重建上层结果能避免重复累加。直接修改原始记录会丢掉证据。
+passing_score_percent: 80

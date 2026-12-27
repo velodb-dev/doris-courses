@@ -1,0 +1,94 @@
+title: 测验 6　在 Apache Doris 中连接数据
+description: 通过六道单选题检验本模块的学习成果。区分连接的逻辑语义、物理实现和数据分布策略。
+questions:
+- id: predict_multiplication
+  type: single_choice
+  objective: 按两侧的粒度和键基数推算结果粒度及匹配次数。
+  prompt: 两笔销售 (sale_id, product_id, amount) 为 (1, 7, 30)、(2, 8, 50)。商品维表中商品 7 有两行，商品 8 有一行。按 product_id 做 INNER JOIN 后 SUM(amount) 是多少？
+  options:
+  - id: sum_80
+    text: 80，因为事实表中的 sale_id 唯一
+  - id: sum_110
+    text: 110，因为金额为 30 的销售匹配了两行
+  - id: sum_160
+    text: 160，因为一个键重复会让整个事实表翻倍
+  - id: sum_50
+    text: 50，因为 Doris 会舍弃匹配不唯一的销售
+  answer: sum_110
+  explanation: 内连接为每对匹配生成一行，金额依次为 30、30、50。sale_id 唯一不能保证 product_id 只匹配一次。汇总前需确保每个维度键只有一行，或明确选择对应的版本。
+- id: return_missing_relationships
+  type: single_choice
+  objective: 按要保留的行选择内连接、外连接、半连接、反连接、交叉连接或 ASOF Join。
+  prompt: 每条发货记录都有 customer_id。客服只要在 customers 中找不到对应客户的发货记录，且只需发货表的列。客户 ID 可能重复。按 customer_id 连接时哪种写法直接满足要求？
+  options:
+  - id: left_semi
+    text: shipments LEFT SEMI JOIN customers
+  - id: inner
+    text: shipments INNER JOIN customers
+  - id: left_anti
+    text: shipments LEFT ANTI JOIN customers
+  - id: left_outer_unfiltered
+    text: shipments LEFT OUTER JOIN customers
+  answer: left_anti
+  explanation: 左反连接只返回未匹配的左表行，不受右表重复键影响。半连接返回有匹配的行，内连接返回匹配对，未加过滤的左外连接还保留匹配成功的发货记录。
+- id: on_or_where
+  type: single_choice
+  objective: 判断 `NULL` 键能否匹配，以及右表条件应写入 `ON` 还是 `WHERE`。
+  prompt: 要保留所有事件，只关联在售商品。两个查询都按 product_id 做 LEFT JOIN。查询 1 把 d.is_active = 1 放在 ON 中，查询 2 放在 WHERE 中。结果有何不同？
+  options:
+  - id: on_keeps_events
+    text: 查询 1 全保留，查询 2 仅保留能匹配在售商品的事件
+  - id: same_result
+    text: 完全相同，优化器会移动条件并保留相同的结果
+  - id: where_keeps_more
+    text: 查询 2 保留所有事件，查询 1 丢掉没有商品的事件
+  - id: both_inner
+    text: 都等价于内连接，因为都有右表过滤条件
+  answer: on_keeps_events
+  explanation: ON 决定哪些商品能匹配，匹配不到的事件仍保留，右表列补 NULL。WHERE 在连接后筛选，NULL 无法满足等于 1 的条件，因此查询 2 的效果相当于内连接。
+- id: hash_or_nested_loop
+  type: single_choice
+  objective: 解释哈希连接和嵌套循环连接的适用条件，以及构建侧和探测侧的分工。
+  prompt: 连接 1 的条件是 a.account_id = b.account_id AND a.event_time > b.start_time，连接 2 只有时间不等式。Doris 可以如何执行？
+  options:
+  - id: hash_plus_residual
+    text: 前者可按账号哈希再检查时间，后者需嵌套循环
+  - id: both_nested_loop
+    text: 两个连接都有时间的大于比较，因此都必须用嵌套循环
+  - id: both_hash
+    text: 两个都能做哈希连接，因为时间戳也能计算哈希值
+  - id: time_ignored
+    text: 连接 1 使用哈希连接，因此会忽略无法处理的时间条件
+  answer: hash_plus_residual
+  explanation: 等值条件提供了哈希键。Doris 从一侧建表，用另一侧探测，对候选匹配对再判断时间。只有范围条件时缺少等值键，可能需要嵌套循环连接。
+- id: choose_distribution
+  type: single_choice
+  objective: 比较 Broadcast、Partition Shuffle、Bucket Shuffle 和 Colocate Join 的数据移动和布局要求。
+  prompt: 大表 orders 按 HASH(customer_id) 分 16 桶，大表 customers 随机分布。按 customer_id 连接时，哪种策略移动的数据最少？
+  options:
+  - id: bucket_shuffle
+    text: Bucket Shuffle 保持 orders 不动，只重分布 customers
+  - id: broadcast_orders
+    text: Broadcast 把整张 orders 表复制到每个执行实例
+  - id: partition_both
+    text: Partition Shuffle 复用 orders 的桶，两侧都不移动
+  - id: colocate_auto
+    text: Colocate 只要两表连接键相同，就会自动放在一起
+  answer: bucket_shuffle
+  explanation: 订单表已有合适的分桶，只需按键把客户行送到对应桶。广播会复制整表，Partition Shuffle 要重分布两侧，Colocate 要求匹配的分桶和同一稳定的 Colocation Group。
+- id: runtime_filter_plan
+  type: single_choice
+  objective: 区分 `EXPLAIN` 中的连接策略和运行时过滤器与查询 Profile 中的执行记录。
+  prompt: EXPLAIN 显示内哈希连接生成 RF000，并将其用到事实表扫描处。还没有 Query Profile。能得出什么结论？
+  options:
+  - id: planned_only
+    text: 计划把构建侧的过滤器传给扫描算子，实际效果要看 Profile
+  - id: no_pages_read
+    text: 扫描不会读取任何包含无法匹配商品的事件行的存储页
+  - id: faster_than_shuffle
+    text: 同一查询和数据下，此计划肯定比 Shuffle 方案快
+  - id: replaces_join
+    text: 通过 Runtime Filter 的行不必再由连接算子检查等值条件
+  answer: planned_only
+  explanation: 计划表明过滤器从哪里生成、在哪里使用。是否及时到达、过滤了多少行要看运行时记录。它只能排除部分候选，连接仍要检查等值条件。计划本身不能证明速度。
+passing_score_percent: 80

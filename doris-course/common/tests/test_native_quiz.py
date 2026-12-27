@@ -184,17 +184,23 @@ class NativeQuizTests(unittest.TestCase):
         self.assertEqual(installed.presentation, bound)
         self.assertEqual(installed.locale, 'kk-Cyrl')
 
-    def test_russian_course_quizzes_preserve_grading_and_render_standalone(self):
-        russian = ROOT / 'doris-course/ru'
-        paths = sorted(russian.glob('0*/level*/module*/quiz*.yaml'))
+    def test_native_course_quizzes_preserve_grading_and_render_standalone(self):
+        for locale, submit, passed in (('ru', 'Проверить ответ', 'Тест сдан.'),
+                                       ('zh-Hans', '提交答案', '测验通过。')):
+            with self.subTest(locale=locale):
+                self.check_standalone_quizzes(locale, submit, passed)
+
+    def check_standalone_quizzes(self, locale, submit, passed):
+        localized = ROOT / 'doris-course' / locale
+        paths = sorted(localized.glob('0*/level*/module*/quiz*.yaml'))
         self.assertEqual(len(paths), 33)
         for path in paths:
-            with self.subTest(path=path.relative_to(russian)):
-                english = load_quiz(russian.parent / path.relative_to(russian))
+            with self.subTest(path=path.relative_to(localized)):
+                english = load_quiz(localized.parent / path.relative_to(localized))
                 quiz = CourseQuiz.from_yaml(path)
-                self.assertEqual((quiz.source_locale, quiz.locale), ('ru', 'ru'))
+                self.assertEqual((quiz.source_locale, quiz.locale), (locale, locale))
                 self.assertIsNone(quiz.presentation)
-                self.assertEqual(quiz.t('quiz.text-2'), 'Проверить ответ')
+                self.assertEqual(quiz.t('quiz.text-2'), submit)
                 self.assertEqual(quiz.passing_score_percent, english.passing_score_percent)
                 self.assertEqual(len(quiz.questions), len(english.questions))
                 self.assertEqual({q.question_id: (q.answer, {o.option_id for o in q.options})
@@ -204,8 +210,8 @@ class NativeQuizTests(unittest.TestCase):
                 with contextlib.redirect_stdout(io.StringIO()):
                     quiz.show()
                     result = complete(quiz)
-                self.assertIn('lang="ru"', result)
-                self.assertIn('Тест сдан.', result)
+                self.assertIn(f'lang="{locale}"', result)
+                self.assertIn(passed, result)
                 self.assertIn('100%', result)
                 self.assertIsNone(quiz._receipt)
 

@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 import sys
 
+from content_files_contract import LOCALES
 from content_producer import GitSource
 from course_files_producer import build
 
@@ -20,7 +21,7 @@ def main():
     args = parser.parse_args()
     try:
         print(json.dumps(build(GitSource(args.repo, args.source_ref), args.output, args.profile,
-                               args.locale or ['en', 'kk-Cyrl', 'ru'], args.default_locale), indent=2))
+                               args.locale or LOCALES, args.default_locale), indent=2))
         return 0
     except (ValueError, KeyError, TypeError, OSError) as error:
         print('course files: ' + str(error), file=sys.stderr)

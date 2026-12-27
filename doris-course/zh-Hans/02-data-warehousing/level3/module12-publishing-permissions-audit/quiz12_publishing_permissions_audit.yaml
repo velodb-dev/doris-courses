@@ -1,0 +1,94 @@
+title: 测验 12　数据发布、权限与审计
+description: 通过六道单选题检验本模块的学习成果。通过角色授予最小读取权限，验证授权、撤权和审计记录。
+questions:
+- id: contract_first
+  type: single_choice
+  objective: 授权前写明使用约定并选择发布对象。
+  prompt: BI 团队要在周一上线仪表板，申请数据库账号。执行 GRANT 之前应先准备什么？
+  options:
+  - id: contract_object
+    text: 写明视图名称、粒度、指标含义、适用范围和负责人
+  - id: root_password
+    text: 先交付一周的 root 密码，仪表板运行稳定后再换成权限较小的账号
+  - id: global_select
+    text: 先授予 *.*.* 上的 SELECT_PRIV，方便每张图读取所需数据
+  - id: detail_table
+    text: 先开放 orders_fact_l2，让每张图自行计算每日总额
+  answer: contract_object
+  explanation: 先确定发布对象、权限范围和变更负责人，再向使用方开放语义视图的只读权限。共享 root 权限过大且无法区分操作者。全局读权限还覆盖未来的新表，开放明细则允许绕开统一口径。
+- id: role_select
+  type: single_choice
+  objective: 通过角色授予必要的对象权限，区分读取权限和管理权限。
+  prompt: BI 团队五人要读取 bi_order_metrics_l2。怎样授权最合适？
+  options:
+  - id: role_select
+    text: 向角色授予 internal.<db>.bi_order_metrics_l2 上的 SELECT_PRIV，再分配给五人
+  - id: user_admin
+    text: 给五个账号分别授予 ADMIN_PRIV，管理员能够读取任何视图
+  - id: role_grant
+    text: 给角色授予该视图的 GRANT_PRIV，让成员只能读取这个视图
+  - id: database_scope
+    text: 给角色授予 internal.<db>.* 上的 SELECT_PRIV，覆盖视图和底表
+  answer: role_select
+  explanation: 单个视图上的 SELECT_PRIV 已足够，无需开放源表。角色便于统一审核授权、单独调整成员。ADMIN_PRIV 权限过大，GRANT_PRIV 用于授权，库级读权限还覆盖其他表和未来新增表。
+- id: kinds_of_evidence
+  type: single_choice
+  objective: 说明 SHOW GRANTS、SHOW ROLES、使用方查询、变更记录与审计表各能证明什么。
+  prompt: 审核人员想确认上周仪表板账号是否实际读取过订单明细。应查什么？
+  options:
+  - id: audit_table
+    text: 在 __internal_schema.audit_log 查该账号的语句、执行状态和错误
+  - id: show_grants
+    text: 用 SHOW GRANTS FOR 列出该账号到目前为止读过的表
+  - id: change_record
+    text: 看授权变更记录，确认当时给账号开放了哪个对象
+  - id: show_roles
+    text: 用 SHOW ROLES 查看角色成员及成员读过的表
+  answer: audit_table
+  explanation: 审计日志记录谁执行了什么及结果。SHOW GRANTS 汇总直接和经角色获得的权限，SHOW ROLES 显示角色配置，授权变更记录说明改了什么及原因。它们都不记录实际执行的查询。
+- id: retire_one
+  type: single_choice
+  objective: 通过移除角色成员或撤销角色权限终止访问，以使用方身份复核。
+  prompt: 仪表板 A 和 B 通过同一角色读取视图，现要下线 A。应撤销什么，如何验证？
+  options:
+  - id: membership
+    text: 撤销 A 的角色成员资格，确认 A 查询被拒而 B 仍可读
+  - id: role_privilege
+    text: 撤销角色在视图上的 SELECT_PRIV，立即取消 A 的访问
+  - id: drop_role
+    text: 直接删除整个角色，B 需要时再申请一个新角色
+  - id: root_check
+    text: 撤销 A 的角色成员资格，再用 root 确认视图仍可读取
+  answer: membership
+  explanation: 取消 A 的成员资格只影响 A。撤销角色权限或删除角色会同时影响 B。用 root 查询无法证明这两个使用方实际拥有什么权限，应分别用各自身份检查。
+- id: rollback_window
+  type: single_choice
+  objective: 验证并切换发布表，判断何时不再适合直接回滚。
+  prompt: 暂停写入后团队核对候选表，用 swap = true 切换上线。恢复写入后又写入一笔订单。现在能直接换回旧表吗？
+  options:
+  - id: not_blindly
+    text: 不能，旧表缺少上线后的新订单，须先补齐数据
+  - id: yes_atomic
+    text: 能，交换具有原子性，换回就能精确恢复已发布状态
+  - id: yes_retained
+    text: 能，swap = true 保留旧表，Doris 会同步后续写入
+  - id: never
+    text: 不能，表发布后永远无法再次执行交换操作
+  answer: not_blindly
+  explanation: 暂停写入期间可安全回退。原子切换保证读者只看到其中一张表，不会同步后续写入。保留的旧表可以再次交换，但直接换回会漏掉新订单。
+- id: rows_columns
+  type: single_choice
+  objective: 按限制要求选择表权限、列权限、行策略或数据脱敏。
+  prompt: EAST 团队只能读取 orders_fact_l2 中 EAST 地区的订单，且不能看到 paid_amount 和 refund_amount。怎样配置？
+  options:
+  - id: policy_and_columns
+    text: 为角色设置地区行策略，只开放其余列的读取权限
+  - id: dashboard_filter
+    text: 在仪表板中筛选地区，并从图表中去掉这两个字段
+  - id: table_select
+    text: 授予整表 SELECT_PRIV，约定团队只查 EAST
+  - id: masking_only
+    text: 对两列做数据脱敏，同时借此隐藏 WEST 地区的订单
+  answer: policy_and_columns
+  explanation: 对角色应用 RESTRICTIVE 行策略限制地区，再用列权限排除支付和退款列。实验中 SELECT * 和 COUNT(*) 也会被拒。图表过滤无法约束其他查询，脱敏也不能过滤行。
+passing_score_percent: 80

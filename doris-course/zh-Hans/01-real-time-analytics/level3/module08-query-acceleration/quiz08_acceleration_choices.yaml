@@ -1,0 +1,94 @@
+title: 测验 8　用 Apache Doris 加速查询
+description: 通过六道单选题检验本模块的学习成果。比较普通视图、物化视图、查询改写和二级索引的适用场景。
+questions:
+- id: reuse_a_definition
+  type: single_choice
+  objective: 区分普通视图、手动写入的汇总表、同步物化视图和异步物化视图。
+  prompt: 多个仪表板要共用经审核的购买营收 SQL，允许集中修改，不再存一份数据，也不要刷新流程。该用什么？
+  options:
+  - id: regular_view
+    text: 保存共用 SQL 的普通视图
+  - id: manual_summary_table
+    text: 由定时作业填充预计算结果的汇总表
+  - id: synchronous_mv
+    text: 每次基表写入都会维护的同步物化视图
+  - id: asynchronous_mv
+    text: 由定时任务刷新的异步物化视图
+  answer: regular_view
+  explanation: 普通视图在查询时展开为对底表的访问，只保存定义。其余选项都要存储并维护数据。展开后的查询够不够快，还需查看计划和 Profile。
+- id: choose_materialization
+  type: single_choice
+  objective: 按 SQL 范围、时效性、写入及刷新成本选择同步或异步物化。
+  prompt: 品类仪表板要连接事件事实表和商品维表后汇总营收，允许延迟 5 分钟，不希望增加每次事实表写入的维护工作。优先选什么？
+  options:
+  - id: synchronous_mv
+    text: 同步物化视图，每次写入同步维护连接结果
+  - id: asynchronous_mv_with_policy
+    text: 异步物化视图，刷新延迟控制在 5 分钟内
+  - id: regular_view
+    text: 普通视图，给连接起名就可以保存结果反复使用
+  - id: manual_summary
+    text: 无需刷新约定的汇总表，数据会自行保持最新
+  answer: asynchronous_mv_with_policy
+  explanation: 异步物化视图能存储多表结果，刷新与写入分开执行，前提是实际延迟达标。同步物化视图只支持单表且增加导入开销。普通视图不保存结果，手工汇总表需要维护流程。
+- id: stored_grain
+  type: single_choice
+  objective: 检查已有结果是否保留新查询所需的维度与指标状态。
+  prompt: 汇总表按 (event_hour, region) 存储 event_count 和 revenue_sum。新报表按天和地区统计营收与 COUNT(DISTINCT buyer_id)。哪些可直接算出？
+  options:
+  - id: both_measures
+    text: 两者都能，小时汇总能推导出任意日指标
+  - id: daily_revenue_only
+    text: 只能算日营收，缺少用于去重的买家身份
+  - id: distinct_buyers_only
+    text: 只能算买家数，event_count 就是买家数
+  - id: neither_measure
+    text: 两者都不能，物化结果只能用于完全相同的 GROUP BY
+  answer: daily_revenue_only
+  explanation: 小时营收可加。同一买家可能跨多个小时出现，事件数或每小时去重人数都不能推出全天去重人数。需保留标识或可合并的聚合状态。
+- id: choose_an_index
+  type: single_choice
+  objective: 根据谓词选择倒排索引、BloomFilter 或 NGram BloomFilter 索引。
+  prompt: 事件表按 event_time 排序，排查时常按数值型 product_id 精确查询少量明细，但该列不适合放到排序键首位。应先试什么？
+  options:
+  - id: inverted_index
+    text: 给 product_id 建不分词的倒排索引并做对照实验
+  - id: ngram_bloomfilter
+    text: 建 NGram BloomFilter，因为数字等值查询属于子串查找
+  - id: stored_runtime_filter
+    text: 用持久保存在表中的连接运行时过滤器服务后续查询
+  - id: longer_prefix_index
+    text: 加长 event_time 的前缀索引，同步缩小商品查找范围
+  answer: inverted_index
+  explanation: 不分词的倒排索引在每个 Segment 内把商品 ID 映射到匹配的行号，适合高选择性等值查询。应和无索引副本比较。NGram 适合子串，运行时过滤器仅在当次连接中生效，前缀索引覆盖排序键前部。
+- id: estimates_and_actuals
+  type: single_choice
+  objective: 分别核实构建状态、计划选择、统计信息和执行证据。
+  prompt: ANALYZE 刚收集过统计信息。EXPLAIN 显示连接的 cardinality=37,400，Query Profile 却显示连接输出 17,798 行。为什么？
+  options:
+  - id: estimate_vs_actual
+    text: 前者根据统计信息估算，后者记录实际输出行数
+  - id: stale_statistics
+    text: ANALYZE 未完成，否则新统计信息会给出精确行数
+  - id: profile_wrong
+    text: Profile 有误，计划里的基数才是实际读取的行数
+  - id: rewrite_used
+    text: 物化视图回答了查询，两个数字一定来自不同的表
+  answer: estimate_vs_actual
+  explanation: 优化器根据行数和不同值个数估算。实验中有两种事件，缺少频率信息时估计购买占一半。统计信息即使最新也未必精确。是否命中物化视图要看计划的扫描对象。
+- id: worth_the_cost
+  type: single_choice
+  objective: 判断节省的读取成本能否抵消存储、写入及刷新开销。
+  prompt: 某报表每天运行 4 次，建异步物化视图前已达到时延目标。基表持续写入，视图的存储和刷新成本很高，业务又要求数据接近实时。应如何取舍？
+  options:
+  - id: drop_the_mv
+    text: 删除视图，读取收益低于刷新和存储成本
+  - id: keep_after_one_run
+    text: 保留视图，某次运行更快就证明有持久收益
+  - id: refresh_less
+    text: 降低刷新频率，因为只需考虑刷新成本
+  - id: replace_base_table
+    text: 用视图代替基表，写入和存储成本就会消失
+  answer: drop_the_mv
+  explanation: 原查询已达标，低频读取很难抵消持续刷新、额外存储和数据滞后的风险。应记录决策前提。查询更频繁、时延目标更严格或刷新成本下降时可重新评估。
+passing_score_percent: 80

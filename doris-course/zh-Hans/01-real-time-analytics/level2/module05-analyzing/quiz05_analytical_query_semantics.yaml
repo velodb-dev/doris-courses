@@ -1,0 +1,94 @@
+title: 测验 5　用 Apache Doris 分析数据
+description: 通过六道单选题检验本模块的学习成果。用标量函数转换数据，用聚合函数统计指标，用表函数展开行。
+questions:
+- id: table_function_and_tvf
+  type: single_choice
+  objective: 根据输入、输出及行数变化选择标量、聚合、窗口、表函数或表值函数。
+  prompt: 查询 A 对事件表使用 LATERAL VIEW EXPLODE(tags)，查询 B 使用 FROM NUMBERS("number" = "4")。两者有何区别？
+  options:
+  - id: table_function_and_tvf
+    text: EXPLODE 是展开输入行的表函数，NUMBERS 是表值函数
+  - id: both_aggregate
+    text: 都是聚合函数，因为两者都能返回多行
+  - id: explode_is_tvf
+    text: EXPLODE 是读取关系的表值函数，NUMBERS 逐行展开标签
+  - id: both_scalar
+    text: 都是标量函数，每个输入行只生成一个值
+  answer: table_function_and_tvf
+  explanation: EXPLODE 把当前行的值展开为零到多行，LATERAL VIEW 保留与原行的关联。NUMBERS 像 S3 一样可直接作为 FROM 的数据源，无需输入行。聚合函数按组计算，标量函数逐行返回一个值。
+- id: where_and_having
+  type: single_choice
+  objective: 用条件聚合确定统计范围，用 `WHERE` 过滤行、`HAVING` 过滤分组。
+  prompt: (store, status, amount) 有 (A, paid, 60)、(A, pending, 70)、(B, paid, 110) 三行。依次执行 WHERE status = 'paid'、GROUP BY store 和 HAVING SUM(amount) > 100，剩下什么？
+  options:
+  - id: both_with_pending
+    text: A 为 130，B 为 110
+  - id: both_paid_only
+    text: A 为 60，B 为 110
+  - id: store_a_only
+    text: 仅 A 为 130
+  - id: store_b_only
+    text: 仅 B 为 110
+  answer: store_b_only
+  explanation: WHERE 在分组前排除 pending 行，A 合计仅 60。HAVING 筛选分组后的总额，只有 B 的 110 大于 100。
+- id: any_value_meaning
+  type: single_choice
+  objective: 判断组内任意值均有业务意义时才使用 `ANY_VALUE`。
+  prompt: 跨多天按门店汇总，每家店有多个销售日期。把 ANY_VALUE(sale_date) 命名为 latest_sale_date 合理吗？
+  options:
+  - id: last_inserted
+    text: 合理，它返回每组最后写入行的日期
+  - id: total_decides
+    text: 合理，每组总营收决定它返回哪个日期
+  - id: use_max
+    text: 不合理，最新日期应用 MAX(sale_date)
+  - id: group_by_every_date
+    text: 不合理，即使每店只需一行也应把日期加入 GROUP BY
+  answer: use_max
+  explanation: ANY_VALUE 不保证选中哪个非空值。MAX 才能在保留门店粒度的同时取最新日期。按日期分组会改变粒度。筛选到同一天等候选值等价的场景才适合 ANY_VALUE。
+- id: cte_and_missing_dates
+  type: single_choice
+  objective: 用 CTE 为各阶段命名并说明结果粒度。
+  prompt: CTE daily 按日期汇总销售额，7 月 1 日和 3 日有记录，2 日无销售也无记录。外层查询加上 LAG(revenue) OVER (ORDER BY day)，3 日和哪天比较？
+  options:
+  - id: generated_zero_row
+    text: 2 日，CTE 自动补了一行零收入
+  - id: previous_available_row
+    text: 1 日，它是结果集中 3 日的上一行
+  - id: null_without_july_2
+    text: 返回 NULL，LAG 只能取前一个自然日
+  - id: cte_fills_dates
+    text: 2 日，命名为 daily 就会包含每个自然日
+  answer: previous_available_row
+  explanation: CTE 只给有销售的日期生成行。LAG 按窗口排序取上一行，所以取到 1 日。若要按自然日比较，需引入日历表并明确缺失日期的处理规则。
+- id: rank_and_row_number
+  type: single_choice
+  objective: 为前值、累计值和排名选择窗口分区、排序、范围及排名函数。
+  prompt: 同日 East、West 营收各 100，North 为 80。按日期分区，ROW_NUMBER 按营收降序再按地区排序，RANK 只按营收降序。North 的两个值依次是多少？
+  options:
+  - id: three_and_three
+    text: 3 和 3，并列第一占两个名次
+  - id: three_and_two
+    text: 3 和 2，并列后名次连续
+  - id: two_and_two
+    text: 2 和 2，并列者只占一个位置
+  - id: one_and_one
+    text: 1 和 1，每个地区各自分区
+  answer: three_and_three
+  explanation: 三个地区同属一个日期分区。ROW_NUMBER 用地区打破平局，依次为 1、2、3。RANK 产生 1、1、3。用 DENSE_RANK 才会得到 1、1、2。
+- id: reusable_logic
+  type: single_choice
+  objective: 在内置函数、Lambda 表达式、别名函数和自定义函数间选择复用方案。
+  prompt: 要在一条查询内将数组元素翻倍、为内置 SQL 函数组成的表达式取名复用、调用外部 Java 算法。分别用什么？
+  options:
+  - id: lambda_alias_udf
+    text: ARRAY_MAP 中的 Lambda、别名函数、Java UDF
+  - id: all_java_udf
+    text: 三项都编写 Java UDF，将 JAR 部署到 BE
+  - id: lambda_registers
+    text: 一条 Lambda，它会自动注册为跨查询可复用函数
+  - id: cte_permanent
+    text: 用 CTE 永久注册表达式，再用 Lambda 执行 Java 代码
+  answer: lambda_alias_udf
+  explanation: Lambda 定义本次查询的逐元素逻辑，别名函数为已有 SQL 表达式提供可复用名称。只有外部算法需要部署 Java UDF。Lambda 不注册函数，CTE 的作用域也只限当前语句。
+passing_score_percent: 80

@@ -1,0 +1,94 @@
+title: 测验 8　视图与物化视图
+description: 通过六道单选题检验本模块的学习成果。用视图定义查询接口，检查物化视图的刷新与查询改写。
+questions:
+- id: view_or_stored_result
+  type: single_choice
+  objective: 区分普通视图保存的查询与物化视图保存的结果。
+  prompt: 三个团队要共用一套每日订单口径，每次查询都需包含一秒前已提交的订单，现有速度足够。应共享什么？
+  options:
+  - id: regular_view
+    text: 保存查询定义的普通视图，每次读取当前底表
+  - id: manual_refresh_mv
+    text: 手工刷新的物化视图，自动纳入每笔新提交的订单
+  - id: nightly_copy
+    text: 每晚复制作业结果的表，始终与订单一样新
+  - id: three_queries
+    text: 三份查询副本，因为普通视图读取前要先保存结果行
+  answer: regular_view
+  explanation: 普通视图每次在当前表上执行定义，无需维护结果。手动刷新的物化视图和夜间副本都只反映上次运行时的数据。分头维护三份 SQL 容易让口径出现差异。
+- id: refresh_scope
+  type: single_choice
+  objective: 按时效要求和刷新成本选择触发方式及刷新范围。
+  prompt: 物化视图按日期和地区汇总订单，按事实表的订单日期分区，关联未分区的客户表。先给某一天新增订单，后来又修正了一名客户的地区。每次变化后 REFRESH ... AUTO 分别会重算什么？
+  options:
+  - id: one_date_then_all
+    text: 新增后重算当天分区，修正后重算所有分区
+  - id: one_date_both
+    text: 两次都只重算当天，AUTO 将变化行追加到旧合计中
+  - id: all_both
+    text: 两次都重算全部分区，因为 AUTO 每次都完整刷新
+  - id: nothing
+    text: 两次都无需刷新，分区物化视图会即时跟随底表
+  answer: one_date_then_all
+  explanation: 事实表按日期映射到视图分区，单日新增只影响相应分区。未分区的客户表无法映射到某天，修改会令所有分区过期。AUTO 从底表重算受影响分区，不向旧值直接累加。
+- id: check_after_create
+  type: single_choice
+  objective: 创建物化视图后核实状态与数据。
+  prompt: 刚执行 CREATE MATERIALIZED VIEW 并收到成功响应，同事想立即发布每日汇总。还要检查什么？
+  options:
+  - id: state_and_rows
+    text: 在 mv_infos 确认 RefreshState 为 SUCCESS，并与底表汇总逐行核对
+  - id: nothing_more
+    text: 不必再检查，CREATE 成功就意味着首次构建已完整结束
+  - id: fast_query
+    text: 只需验证查询响应足够快，速度能证明所有行都已读取
+  - id: definition_text
+    text: 只需用 SHOW CREATE 确认定义，保存的数据必定与定义一致
+  answer: state_and_rows
+  explanation: CREATE 成功说明定义被接受，后续构建由任务执行。刷新状态能确认任务是否成功，底表核对才能验证实际内容。查询速度不能证明完整性。
+- id: explain_rewrite
+  type: single_choice
+  objective: 从 EXPLAIN 判断查询是否改写为读取物化视图，并分析未改写的原因。
+  prompt: 物化视图保存 orders_view_l2 的每日汇总。仪表板查询 WHERE order_date = '2026-01-01'，EXPLAIN 扫描底表，物化视图列为 not usable，原因为 Rewrite compensate predicate by view fail。说明什么？
+  options:
+  - id: filter_not_applied
+    text: 无法在视图上补齐过滤条件，本次没有改写
+  - id: rewrite_happened
+    text: 只要存在相同汇总的物化视图，就一定完成了改写
+  - id: view_broken
+    text: 物化视图已损坏，正常视图应能回答底表的所有查询
+  - id: wrong_answer
+    text: 未使用物化视图会读到过期的底表数据，因此答案错误
+  answer: filter_not_applied
+  explanation: Doris 4.1.3 将 DATE(event_time) 的等值条件转成 event_time 上的范围条件，而视图没有保留这一列。改写需满足粒度、列和过滤条件要求。回到底表仍能得到当前结果。
+- id: stable_contract
+  type: single_choice
+  objective: 更换实现时保持已发布视图的列名和含义稳定。
+  prompt: 两个仪表板都读取每天一行的视图，列为 order_date、order_count 和 gross_amount。新物化视图粒度和含义相同，刷新满足时效要求。怎样加速？
+  options:
+  - id: point_view_at_mv
+    text: 先核对新旧结果，再让原视图读取物化视图，保持对外列不变
+  - id: expose_mv
+    text: 让仪表板改用物化视图的名称和列，否则原视图会阻止提速
+  - id: add_customer
+    text: 给每日视图增加 customer_id，以后按客户过滤就不必定义新接口
+  - id: rename_amount
+    text: 切换时把 gross_amount 改称 revenue，存储后的订单金额就是收入
+  answer: point_view_at_mv
+  explanation: 使用方依赖稳定的列名和语义。对相同数据核对后可更换底层实现。直接暴露物化视图会增加耦合，加入客户会改变粒度，订单金额也不会因存储方式改变而成为收入。
+- id: worth_storing
+  type: single_choice
+  objective: 判断重复查询节省的成本能否抵消存储与维护开销。
+  prompt: 哪种场景值得使用异步物化视图？
+  options:
+  - id: repeated_costly_query
+    text: 高成本日汇总每小时查询数百次，仪表板允许数据滞后 10 分钟
+  - id: one_off
+    text: 分析师为一次会议临时探索去年订单，只需要查询一次
+  - id: tiny_table
+    text: 十行的小表，每次查询几毫秒就能得到结果
+  - id: changing_shapes
+    text: 分析师不断提出临时问题，每次分组和筛选条件都不同
+  answer: repeated_costly_query
+  explanation: 同一高成本查询频繁重复且可接受可监控的延迟时，一次刷新能服务多次读取。一次性问题、小表或频繁变化的查询结构通常难以抵消刷新和维护成本。
+passing_score_percent: 80

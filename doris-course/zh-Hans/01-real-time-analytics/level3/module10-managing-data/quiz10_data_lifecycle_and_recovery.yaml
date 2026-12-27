@@ -1,0 +1,94 @@
+title: 测验 10　管理 Apache Doris 存储成本与数据生命周期
+description: 通过六道单选题检验本模块的学习成果。比较压缩方式，制定分区保留策略，验证误删后的恢复流程。
+questions:
+- id: compression_goal
+  type: single_choice
+  objective: 区分列编码与 Page 压缩，根据资源瓶颈选择算法。
+  prompt: 热点事件表持续被扫描，查询 CPU 已饱和，存储和读取带宽充裕，团队愿意多用空间降低解压开销。下一步该测试什么？
+  options:
+  - id: measure_fast_decompression
+    text: 测试快速解压，比较 CPU、时延和存储增量
+  - id: highest_ratio_unmeasured
+    text: 只看一份小样本存储报告，挑压缩比最高的算法
+  - id: disable_encoding
+    text: 关闭列编码，因为列编码和 Page 压缩属于同一层
+  - id: single_fastest_run
+    text: 直接选共享沙箱中单次用时最短的算法
+  answer: measure_fast_decompression
+  explanation: 瓶颈在 CPU，可测试 LZ4 等解压较快的算法，同时衡量额外存储与 I/O。高压缩比可能消耗更多 CPU，单次耗时容易受干扰。列编码在 Page 压缩之前独立完成。
+- id: fair_comparison
+  type: single_choice
+  objective: 控制输入、布局、导入批次和副本数，公平比较压缩效果。
+  prompt: 两张明细表数据相同。events_lz4f 有 1 个分区、4 桶、单副本，events_zstd 有 2 个分区、每区 8 桶、三副本。SHOW DATA 显示后者更大。能说明什么？
+  options:
+  - id: layouts_not_comparable
+    text: 布局和副本数不同，不能据此评价两种压缩算法
+  - id: lz4f_better
+    text: LZ4F 压缩效果更好，因为报告的表大小较小
+  - id: zstd_tripled_rows
+    text: ZSTD 存了三份，因此 SQL 会重复返回每行三次
+  - id: divide_by_three
+    text: 将 ZSTD 大小除以三即可和 LZ4F 公平比较
+  answer: layouts_not_comparable
+  explanation: SHOW DATA 包含所有副本。16 个 Tablet 各三份与 4 个各一份无法直接比较，除以三也消不掉 Tablet、Segment 和索引开销。应统一布局、副本、输入和批次。副本不导致查询重复计数。
+- id: partition_modes
+  type: single_choice
+  objective: 按分区的创建和删除方式选择手动、自动或动态分区。
+  prompt: 依次为三项需求选择分区方式。①管理员指定获批的会计期间。②新租户数据首次到达时创建分区。③按时钟维护七天窗口并提前准备明天的范围。
+  options:
+  - id: manual_auto_dynamic
+    text: ①手动分区 ②自动分区 ③动态分区
+  - id: dynamic_manual_auto
+    text: ①动态分区 ②手动分区 ③自动分区
+  - id: auto_dynamic_manual
+    text: ①自动分区 ②动态分区 ③手动分区
+  - id: dynamic_for_all
+    text: 全用动态分区，它能补齐任意缺失值
+  answer: manual_auto_dynamic
+  explanation: 手动分区明确控制边界，自动分区由到达值触发，动态分区按时钟增删范围，不为迟到值临时建区。AUTO RANGE 的 partition.retention_count 限制保留数量，不能定义相对今天的窗口。
+- id: hourly_window
+  type: single_choice
+  objective: 根据时间单位、偏移量和时区计算动态分区窗口，预测迟到数据的处理结果。
+  prompt: 当前为 Asia/Shanghai 的 10:30。表用相同时区，time_unit = HOUR、start = -2、end = 1、create_history_partition = true。分别写入 08:00 和 07:59 的事件，结果如何？
+  options:
+  - id: four_hourly_ranges
+    text: 08:00 进最早的分区，07:59 失败
+  - id: latest_two_hours
+    text: 两条都成功，各自在事件时间两小时后到期
+  - id: right_closed_ranges
+    text: 08:00 落入以 08:00 结束的分区，范围右闭
+  - id: minute_partition
+    text: 07:59 自动创建一分钟的分区，HOUR 只是标签
+  answer: four_hourly_ranges
+  explanation: 四个左闭右开区间从 [08:00, 09:00) 到 [11:00, 12:00)。07:59 没有对应分区。到 11:00，最早一整小时可在下次调度时移除，行不会逐条过期。
+- id: expiry_evidence
+  type: single_choice
+  objective: 区分参数生效、调度执行、查询可见性变化与物理空间回收。
+  prompt: 小时表的 dynamic_partition.start 从 -3 调成 -2，SHOW CREATE TABLE 立即显示新值。5 分钟后 SHOW PARTITIONS 仍列出最早一小时，行也可查。FE 检查间隔为默认的 600 秒。最可能的原因是什么？
+  options:
+  - id: scheduler_not_yet
+    text: 新规则已生效，调度器尚未进行下一次检查
+  - id: rule_ignored
+    text: 窗口建立后不能缩小，Doris 忽略了修改
+  - id: rows_expire_individually
+    text: 每行按自己的事件时间满三小时后单独过期
+  - id: needs_manual_drop
+    text: 动态分区必须手工 DROP PARTITION 才能移除
+  answer: scheduler_not_yet
+  explanation: ALTER TABLE ... SET 立即修改规则，但不会触发调度。检查周期由 dynamic_partition_check_interval_seconds 决定，可用 SHOW DYNAMIC PARTITION TABLES 查看上次执行时间。实验 10 缩短了周期，分区消失后磁盘空间仍可能稍后才释放。
+- id: recovery_boundary
+  type: single_choice
+  objective: 判断何时可用回收站，何时需要独立备份或源端重放。
+  prompt: 动态分区保留 30 天，窗口前移后最早一天已从 SHOW PARTITIONS 消失。另一个手动分区一小时前未加 FORCE 被删除，仍在回收站。哪项正确？
+  options:
+  - id: recover_drop_backup_for_rest
+    text: 可用 RECOVER 恢复手动删除的分区，过期数据应依靠备份或重放
+  - id: compaction_erased
+    text: 两者都永久丢失，因为 Compaction 会立刻清除所有 Segment
+  - id: replicas_restore
+    text: 任一副本都能恢复这两个分区，因为副本保留全部历史
+  - id: recycle_bin_forever
+    text: 只要管理员不清空回收站，两者都会永久保留，包括 FORCE 删除
+  answer: recover_drop_backup_for_rest
+  explanation: 未加 FORCE 的删除默认可在回收站保留一天。过期分区也可能短暂留存，但长期保留、强制删除或整集群丢失都需要独立备份或源端重放。副本也会同步删除，回收站仍在原集群内。
+passing_score_percent: 80

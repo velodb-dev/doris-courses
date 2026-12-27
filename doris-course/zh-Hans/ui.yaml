@@ -1,0 +1,231 @@
+activity.signin: 登录实训平台
+course.level: 第 {level} 阶段
+course.level-label: 第 {level} 阶段
+course.open-lab: 打开实验 ↗
+course.open-quiz: 打开测验 ↗
+course.optional: 选修实验
+course.optional-detail: 这些练习单独进行，不影响必修模块进度。
+course.read: 阅读讲义 →
+error.body: 此页面暂时无法打开。请返回课程大纲或联系组织者。
+error.title: 页面不可用
+import.action: 导入操作
+import.after: 导入后
+import.best: ' · 测验最高分 {correct} / {total}'
+import.choose: 请选择一个 JSON 格式的进度文件。
+import.confirm: 确认导入
+import.file: 进度文件（JSON，最大 1 MiB）
+import.history: 共有 {attempts} 次测验记录，另有 {legacy} 条未记录语言和答案的旧记录。
+import.invalid: 进度文件或操作无效。请检查文件后重试。
+import.match: 已匹配 · 合并完成记录并保留最高分
+import.matches: 导入匹配结果
+import.merge: 系统会合并已完成的项目，保留最高分和以往通过测验的记录。导入可能恢复你撤销过的阅读或实验完成标记。重复导入不会降低进度。
+import.module: 模块
+import.preview: 预览导入结果
+import.saved.one: 已保存 {count} 个匹配模块的进度，已跳过未知或未选的模块。返回大纲即可查看。
+import.saved.other: 已保存 {count} 个匹配模块的进度，已跳过未知或未选的模块。返回大纲即可查看。
+import.skip: 未知或未选的模块 · 跳过
+import.skipped: 已跳过
+import.source: 来源 / 更新时间
+import.updated: ' · 内容有更新，已保留原有成绩'
+lesson.code: 可滚动的代码示例
+lesson.contents: 本讲内容
+lesson.new-tab: 将在新标签页打开。
+lesson.on-page: 本页目录
+lesson.open-lab: 打开实验
+lesson.table: 可滚动的讲义表格
+locale.apply: 应用语言
+locale.boundary: 语言选择适用于实训页面和已安装的课程内容。JupyterLab、Doris、BI 工具、Flink、Grafana 和托管登录页面各自使用独立的语言设置。
+locale.english: 打开英文版
+locale.label: 语言
+locale.storage: 浏览器无法保存语言偏好。当前标签页仍将使用所选语言。
+locale.unavailable: 本次实训未提供该语言。请选择已安装的语言。
+nav.breadcrumb: 当前位置
+nav.notebooks: 笔记本
+nav.outline: 课程大纲
+nav.terminal: 网页终端
+nav.workshop: 实训导航
+notebook.download: 下载已保存的笔记本
+notebook.help: 每种语言都有独立的副本。下载或重新加载前，请在 JupyterLab 中选择 File → Save Notebook。切换语言可继续编辑该语言的副本，当前笔记本和内核会保持打开。各内核共享实验服务和文件，Python 变量互相独立。
+notebook.open: 打开已保存的副本 ↗
+notebook.reload: 重新加载此副本的链接
+notebook.title: 笔记本工作副本
+progress.best: 测验最高分为 {correct} / {total}。
+progress.complete: 已完成
+progress.done: 已完成
+progress.download: 下载进度 JSON 文件
+progress.download-failed: 下载进度文件失败。原有记录仍然保留。
+progress.error.01: 标为完成的实验必须有打开记录。
+progress.error.02: 模块标识重复。
+progress.error.03: 已通过的测验必须有完整成绩。
+progress.error.04: 进度文件最多可包含 2000 条模块记录。
+progress.error.05: 完成标记必须是 JSON 布尔值。
+progress.error.06: JSON 字段不能重名。
+progress.error.07: 运行计划中的模块标识重复。
+progress.error.08: 时间戳必须包含时区。
+progress.error.09: 测验成绩或及格线无效。
+progress.error.10: 完成状态操作无效。
+progress.error.11: 内容源版本无效。
+progress.error.12: 课程或模块的永久标识无效。
+progress.error.13: 测验成绩无效，应满足 0 <= correct <= total <= 10000。
+progress.error.14: 无法撤销实验打开记录。
+progress.error.15: 请先打开本模块的实验，再将其标为完成。
+progress.error.16: 进度文件不能超过 1 MiB。
+progress.error.17: 进度文件的 JSON 格式无效。
+progress.error.18: 请选择实训平台导出的进度文件。
+progress.error.19: 当前实训未选择这项测验，未保存进度。
+progress.error.20: 模块记录中存在未定义的字段。
+progress.error.21: 进度文件中存在未定义的字段。
+progress.error.22: 进度文件的 schema_version 必须为 1。
+progress.error.v2-1: 进度文件的 schema_version 必须为 1 或 2。
+progress.error.v2-10: 测验作答记录标识冲突。
+progress.error.v2-2: 测验作答历史无效。
+progress.error.v2-3: 测验作答记录标识无效。
+progress.error.v2-4: 测验与发布版本的绑定无效。
+progress.error.v2-5: 测验作答记录中的答案无效。
+progress.error.v2-6: 旧版进度记录无效。
+progress.error.v2-7: 测验历史必须归属于文件中的模块记录。
+progress.error.v2-8: 测验作答记录标识重复。
+progress.error.v2-9: 进度备份无效。
+progress.failed: 进度保存失败，原有记录未变。请刷新页面后重试。
+progress.heading: 课程进度 {score}
+progress.instructions: 讲义、实验和测验各占三分之一。请手动标记已读讲义和已完成的实验。通过测验后系统会自动计入进度。选修模块单独计算。
+progress.lab: 实验
+progress.label: 课程进度
+progress.lesson: 讲义
+progress.mark-lab: 标记实验已完成
+progress.mark-read: 标记为已读
+progress.module: 模块进度
+progress.na: 不适用
+progress.open-first: 请先打开实验，再刷新进度，然后标记为已完成。
+progress.optional: 选修模块 · 不计入主课进度。
+progress.quiz: 测验
+progress.record: 学习记录
+progress.refresh: 刷新进度
+progress.saving: 保存和迁移
+progress.summary: 已完成 {complete} / {modules} 个必修模块，共完成 {parts} / {total} 项。
+progress.todo: 待完成
+progress.transfer: 请在环境过期前下载进度文件。做完实验或测验后请刷新大纲。导入只能恢复学习记录，实验服务和数据需要重新准备。共用账号的学员共享进度。此记录仅供自学，不作为证书或考试成绩。
+progress.unavailable: 暂时无法查看进度，原有记录仍然保留。请刷新页面或联系实训管理员。
+progress.undo-lab: 撤销实验完成标记
+progress.undo-read: 撤销已读标记
+progress.updated: 内容已有更新，以往成绩仍然有效。建议复习新版讲义和实验。
+quiz.dependencies: 缺少测验依赖。请在课程根目录运行 `.venv/bin/python -m pip install -r requirements.txt`，重启 Jupyter 内核，然后重新运行初始化单元格。
+quiz.no-answer: 未作答
+quiz.retry-save: 重新保存
+quiz.text-1: 上一题
+quiz.text-10: 解析
+quiz.text-11: 回顾错题
+quiz.text-12: 测验已完成
+quiz.text-13: 测验未完成
+quiz.text-14: 再试一次
+quiz.text-15: 第 {number} 题，共 {total} 题
+quiz.text-16: 答对 {correct_count} / {total} 题（{percent}%）
+quiz.text-17: 及格线为 {passing_score_percent}%。
+quiz.text-18: 测验通过。
+quiz.text-19: 未通过测验。
+quiz.text-2: 提交答案
+quiz.text-20: 正确答案是「{correct_text}」。
+quiz.text-21: 进度未保存，答案仍在。请在关闭测验前重新保存。
+quiz.text-22: 进度已保存。此前通过测验的记录和最高分仍然保留。
+quiz.text-23: 进度已保存。测验通过，请返回课程大纲查看进度。
+quiz.text-24: 进度已保存。达到及格线后才计入测验进度。
+quiz.text-25: 请回答并提交每一道题后再结束测验。本次进度未保存。
+quiz.text-26: 选修测验已完成。这项练习没有独立的模块标识，不影响模块进度。
+quiz.text-27: 所有学习目标对应的题目都答对了。
+quiz.text-3: 查看结果
+quiz.text-4: 下一题
+quiz.text-5: 回答正确。
+quiz.text-6: 回答有误。
+quiz.text-7: 请先选择一个答案再提交。
+quiz.text-8: 你的答案
+quiz.text-9: 正确答案
+recovery.action: 登录并重新连接
+recovery.auth: 登录已过期或访问受限。请重新登录以恢复连接。保持笔记本打开，以免丢失尚未保存的修改。
+recovery.ended: 本次实训已结束。请保持笔记本打开，并联系讲师了解如何继续学习。
+recovery.network: 连接中断，正在自动重连。请保持笔记本打开。
+recovery.popup: 请允许弹出登录窗口，再选择“登录并重新连接”。请保持笔记本打开。
+recovery.restored: 已恢复登录。可以关闭此窗口，返回笔记本。
+recovery.restored-title: 已恢复实训登录
+recovery.signed-out: 已退出此服务。请关闭其他课程标签页。
+service.check: 如果已经启动服务，请检查实验中最近一次运行的单元格输出。服务可能仍在启动，也可能已经停止。
+service.description: 请从课程实验中启动此服务。
+service.jupyter.description: 笔记本工作区可能仍在启动或暂时不可用。
+service.jupyter.startup: 请稍候重试。如果工作区仍然不可用，请联系组织者。
+service.label: 课程服务
+service.multi.description: 仅实验 9 使用这个独立集群，包含 3 个 FE 和 3 个 BE。打开 FE 1 至 3 前，请按实验 9 的说明停止单节点沙箱并启动集群。
+service.multi.lab: 打开实验 9
+service.multi.startup: 请打开实验 9，按步骤停止单节点沙箱并启动集群。待启动单元格运行完毕后，再尝试打开此 FE。
+service.single.description: 单节点沙箱包含 1 个 FE 和 1 个 BE。请在实验 1 中启动。
+service.single.lab: 打开实验 1
+service.single.label: Doris · 单 FE
+service.single.startup: 请在实验 1 中运行启动 Doris 的单元格，等待运行结束后再打开此页面。
+service.startup: 请打开当前实验，运行启动服务的单元格。等待运行结束后再打开此页面。
+service.title: '{service} 无响应'
+state.denied.body: 请从你自己的实训页面打开对应服务的链接。
+state.denied.label: 无访问权限
+state.denied.primary: 返回活动列表
+state.denied.title: 无法访问
+state.ended.body: 请联系组织者参加其他实训。
+state.ended.detail: 本次实训中的文件可能已无法访问。
+state.ended.label: 活动已结束
+state.ended.primary: 返回活动列表
+state.ended.title: 本次实训已结束
+state.expired.body: 会话已过期。
+state.expired.detail: 重新运行单元格前，请先查看笔记本上一次的运行结果。
+state.expired.label: 会话已过期
+state.expired.primary: 重新登录
+state.expired.title: 请登录后继续
+state.help.body: 请向组织者申请实训账号或新的临时密码。
+state.help.detail: 请勿与他人分享密码。
+state.help.label: 账号帮助
+state.help.primary: 返回活动列表
+state.help.title: 联系组织者
+state.login-error.error: 用户名或密码错误，请重试。
+state.login-error.title: 登录
+state.no-activity.body: 请向组织者索取活动链接。
+state.no-activity.label: 实训入口
+state.no-activity.primary: 查看活动
+state.no-activity.title: 暂无进行中的实训
+state.not-ready.body: 请稍候重试。
+state.not-ready.detail: 仍然无法访问？请把活动信息和学员 ID 发给组织者。
+state.not-ready.label: 服务暂不可用
+state.not-ready.primary: 重新打开
+state.not-ready.title: 实验环境尚未就绪
+state.signed-out.body: 请关闭其他课程和服务的标签页。
+state.signed-out.detail: 其他标签页可能仍处于登录状态。
+state.signed-out.label: 退出入口
+state.signed-out.primary: 返回活动列表
+state.signed-out.title: 已从当前入口退出登录
+template.activities.text-1: 实训活动
+template.activities.text-2: 请使用组织者提供的账号。
+template.course.text-1: 打开笔记本
+template.lesson.text-1: 讲义内容
+template.lesson.text-2: 讲义导航
+template.lesson.text-3: 课程大纲
+template.lesson.text-4: 讲义工具
+template.lesson.text-5: 返回课程
+template.page.text-1: 跳至正文
+template.page.text-2: Apache Doris
+template.page.text-3: 实训平台
+template.page.text-4: Apache Doris 实训平台
+template.page.text-5: 账号帮助
+template.progress.formats: 支持 v1 和 v2 文件。v2 保留测验作答历史和语言记录，导出 v1 时会省略这些信息。请保留 v2 文件。导入时系统会创建私有数据库备份。这里的记录无法用于获取网站证书。
+template.progress.text-1: 导入进度
+template.progress.text-2: 在当前环境中恢复学习记录。确认前请预览匹配结果。系统会跳过未知、已下线和未选的模块。实验服务、数据库和笔记本文件需要另外恢复。
+template.progress.text-3: 返回课程大纲 →
+template.terminal.text-1: 网页终端
+template.terminal.text-2: 打开 JupyterLab
+template.terminal.text-3: 选择 File → New → Terminal
+template.terminal.text-4: 已有终端
+template.terminal.text-5: 在 JupyterLab 的 Running Terminals and Kernels 中查看。
+template.terminal.text-6: 课程大纲
+template.workspace.text-1: 我的工作区
+template.workspace.text-2: 01 / 课程
+template.workspace.text-3: 课程与实验
+template.workspace.text-4: 进入课程
+template.workspace.text-5: 工具
+template.workspace.text-6: 在新标签页打开 ↗
+template.workspace.text-7: 请在实训结束或环境被替换前下载文件。
+workspace.assigned: 学员 {learner}
+workspace.more: 更多工具
+workspace.signout: 退出当前入口

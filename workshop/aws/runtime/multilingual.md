@@ -3,8 +3,8 @@
 New releases read independently maintained course files from each language tree.
 Use `tools/build_course_files.py` and the private `package.v3.json` release
 (format 3.0.0, ABI `doris-workshop-content-3.0`). English files stay in their
-original roots. Kazakh and Russian files mirror them in `doris-course/kk-Cyrl/`
-and `doris-course/ru/`.
+original roots. The first three courses have localized files in
+`doris-course/kk-Cyrl/`, `doris-course/ru/` and `doris-course/zh-Hans/`.
 Edit those files directly; there are no source-unit overlays or stale-English
 translation gates. The existing v2 runtime/config envelope also supports the
 new ABI with its exact capability set. Historical overlay-v2 packages retain
@@ -18,8 +18,8 @@ Quiz bindings use the existing trusted grading/progress boundary.
 
 
 Runtime v2 installs the languages in the package before learners enter.
-For native course files, choose English with Kazakh (`kk-Cyrl`), Russian
-(`ru`), or both. The `real-time-analytics-complete`, `data-warehousing-complete`
+For native course files, list English first, then one or more of Kazakh
+(`kk-Cyrl`), Russian (`ru`) and Simplified Chinese (`zh-Hans`). The `real-time-analytics-complete`, `data-warehousing-complete`
 and `observability-complete` profiles cover all 32 primary modules, nine optional
 or extension materials and the optional Data Warehousing Quiz. They may be
 selected together, in the binding's declared course order. The retained
@@ -40,7 +40,7 @@ SOURCE_REF=$(git rev-parse HEAD)
 BUILD_ROOT=$(mktemp -d)
 python tools/build_course_files.py --source-ref "$SOURCE_REF" \
   --profile real-time-analytics-complete --profile data-warehousing-complete \
-  --profile observability-complete --locale en --locale kk-Cyrl --locale ru \
+  --profile observability-complete --locale en --locale kk-Cyrl --locale ru --locale zh-Hans \
   --output "$BUILD_ROOT/teaching"
 python tools/workshop_content.py --package "$BUILD_ROOT/teaching" \
   --event-template workshop/aws/examples/combined.example.yaml \
@@ -54,8 +54,9 @@ python "$BUILD_ROOT/runtime/host.py" verify --bundle "$BUILD_ROOT/runtime"
 The event template supplies the roster and machine settings. The admitted
 package supplies the source revision, ordered profiles, languages and digests.
 Use a base image for this path. To start with **Русский**, add
-`--default-locale ru` to the course-files build. Each learner can also choose
-a language after sign-in. All three languages share the learner's one active
+`--default-locale ru` to the course-files build. To start with **简体中文**, use
+`--default-locale zh-Hans`. Learners can also choose a language after sign-in.
+All four languages share the learner's one active
 course environment. A language change opens its own working copy.
 
 For the single-module pilot, use `--profile rta-module-1` alone. Without

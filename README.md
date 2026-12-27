@@ -8,8 +8,8 @@ and a quiz.
 The four courses are independent of each other. Start with the one that fits
 your work; each course teaches the Doris basics that it uses.
 
-The first three courses are also available in [Русский](doris-course/ru/README.md)
-and [Қазақша](doris-course/kk-Cyrl/README.md). Use the matching language
+The first three courses are also available in [简体中文](doris-course/zh-Hans/README.md),
+[Русский](doris-course/ru/README.md) and [Қазақша](doris-course/kk-Cyrl/README.md). Use the matching language
 directory when creating your course environment.
 
 ## Courses
@@ -124,6 +124,7 @@ and how to remove only that course's containers, volumes, and networks.
 - `tools/`: the repository checks, which CI runs on every pull request.
 - `doris-course/kk-Cyrl/`: [independently maintained Kazakh course files](doris-course/kk-Cyrl/README.md).
 - `doris-course/ru/`: [Russian lessons, Labs, quizzes and setup guides](doris-course/ru/README.md).
+- `doris-course/zh-Hans/`: [Simplified Chinese lessons, Labs, quizzes and setup guides](doris-course/zh-Hans/README.md).
 - `locales/`: [language roots and course-file package builds](locales/README.md).
 - `workshop/aws/`: [AWS workshop configuration](workshop/aws/README.md), with
   planning manifests, a [host runtime installer](workshop/aws/runtime/README.md)

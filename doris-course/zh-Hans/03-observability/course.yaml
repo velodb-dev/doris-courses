@@ -1,0 +1,176 @@
+slug: observability
+title: Apache Doris 可观测性
+status: published
+language: zh-Hans
+doris_version: 4.1.3
+estimated_minutes: 640
+modules:
+- slug: observability-introduction
+  id: module-1
+  summary: 在示例商城复现支付故障，跟踪日志、指标和链路数据如何进入 Doris。
+  status: published
+  required: true
+  requirements:
+  - course_read
+  - lab_opened
+  - lab_declared_complete
+  - quiz_passed
+  level: 1
+  order: 1
+  title: DOG 技术栈与可观测性基础
+  course: level1/module01-observability-introduction/course.md
+  lab: level1/module01-observability-introduction/lab01_observability_introduction.ipynb
+  quiz: level1/module01-observability-introduction/quiz01_observability_foundations.yaml
+  estimated_minutes: 70
+- slug: data-ingest
+  id: module-2
+  summary: 配置 OpenTelemetry Collector，检查接收、处理、批量写入和字段映射。
+  status: published
+  required: true
+  requirements:
+  - course_read
+  - lab_opened
+  - lab_declared_complete
+  - quiz_passed
+  level: 1
+  order: 2
+  title: 可观测性数据导入
+  course: level1/module02-data-ingest/course.md
+  lab: level1/module02-data-ingest/lab02_ingest_observability_data.ipynb
+  quiz: level1/module02-data-ingest/quiz02_ingesting_observability_data.yaml
+  estimated_minutes: 70
+- slug: data-visualization
+  id: module-3
+  summary: 在 Grafana 中定位失败订单，沿调用链找出故障服务并绘制指标图。
+  status: published
+  required: true
+  requirements:
+  - course_read
+  - lab_opened
+  - lab_declared_complete
+  - quiz_passed
+  level: 1
+  order: 3
+  title: 可观测性数据可视化
+  course: level1/module03-data-visualization/course.md
+  lab: level1/module03-data-visualization/lab03_data_visualization.ipynb
+  quiz: level1/module03-data-visualization/quiz03_observability_visualization.yaml
+  estimated_minutes: 85
+- slug: table-model
+  id: module-4
+  summary: 比较重复写入对遥测明细、汇总指标和告警状态的影响。
+  status: published
+  required: true
+  requirements:
+  - course_read
+  - lab_opened
+  - lab_declared_complete
+  - quiz_passed
+  level: 2
+  order: 4
+  title: 可观测性数据的表模型
+  course: level2/module04-table-model/course.md
+  lab: level2/module04-table-model/lab04_table_models.ipynb
+  quiz: level2/module04-table-model/quiz04_observability_table_models.yaml
+  estimated_minutes: 70
+- slug: partition-bucket
+  id: module-5
+  summary: 按时间范围和查询条件设计分区与分桶，验证数据裁剪效果。
+  status: published
+  required: true
+  requirements:
+  - course_read
+  - lab_opened
+  - lab_declared_complete
+  - quiz_passed
+  level: 2
+  order: 5
+  title: 可观测性数据的分区与分桶
+  course: level2/module05-partition-bucket/course.md
+  lab: level2/module05-partition-bucket/lab05_partition_and_bucket.ipynb
+  quiz: level2/module05-partition-bucket/quiz05_partition_and_bucket_choices.yaml
+  estimated_minutes: 75
+- slug: property-mv-index
+  id: module-6
+  summary: 检查写入与压缩开销，使用倒排索引和物化视图加速查询。
+  status: published
+  required: true
+  requirements:
+  - course_read
+  - lab_opened
+  - lab_declared_complete
+  - quiz_passed
+  level: 2
+  order: 6
+  title: 表属性、物化视图与索引
+  course: level2/module06-property-mv-index/course.md
+  lab: level2/module06-property-mv-index/lab06_properties_mv_index.ipynb
+  quiz: level2/module06-property-mv-index/quiz06_properties_mv_and_indexes.yaml
+  estimated_minutes: 85
+- slug: data-analysis-litefuse
+  id: module-7
+  summary: 分析跨服务调用和延迟，在 Litefuse 中追踪大模型请求。
+  status: published
+  required: true
+  requirements:
+  - course_read
+  - lab_opened
+  - lab_declared_complete
+  - quiz_passed
+  level: 2
+  order: 7
+  title: 链路分析与 Litefuse
+  course: level2/module07-data-analysis-litefuse/course.md
+  lab: level2/module07-data-analysis-litefuse/lab07_data_analysis_litefuse.ipynb
+  quiz: level2/module07-data-analysis-litefuse/quiz07_analysis_and_litefuse.yaml
+  estimated_minutes: 90
+  optional:
+  - title: 选修实验 7A　用 Litefuse 追踪真实模型调用
+    path: level2/module07-data-analysis-litefuse/optional07_trace_a_real_model.ipynb
+- slug: alerting
+  id: module-8
+  summary: 配置 Grafana 告警规则和通知路由，区分无数据与单台主机失联。
+  status: published
+  required: true
+  requirements:
+  - course_read
+  - lab_opened
+  - lab_declared_complete
+  - quiz_passed
+  level: 2
+  order: 8
+  title: 使用 Grafana 配置告警
+  course: level2/module08-alerting/course.md
+  lab: level2/module08-alerting/lab08_alerting.ipynb
+  quiz: level2/module08-alerting/quiz08_alerting_rules.yaml
+  estimated_minutes: 95
+short_title: 可观测性
+description: 用 Doris、OpenTelemetry 和 Grafana 采集并分析遥测数据，定位支付故障，配置告警。
+presentation:
+  theme: green
+  badge_label: 可观测性
+lab_setup:
+  python_version: '3.12'
+  requirements: requirements.txt
+  supported_platforms:
+  - macos
+  - linux
+  - wsl2
+  guide: README.md
+  dependencies:
+  - Git
+  - 安装了 Compose v2 的 Docker Engine 或 Docker Desktop
+  - Python 3.11 或更高版本
+  - JupyterLab
+  - 实验笔记本中介绍的 DOG 技术栈服务
+completion:
+  enabled: true
+  strategy: all_required_modules
+  quiz_credit_policy: preserve_passed
+certificate:
+  enabled: true
+  code: OBS
+  template: course_completion
+levels:
+  '1': 可观测性基础
+  '2': 数据建模、分析与告警

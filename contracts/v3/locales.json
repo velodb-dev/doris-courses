@@ -42,6 +42,22 @@
       "format_locale": "ru-RU",
       "display_name": "Русский",
       "audience": "Russian readers"
+    },
+    {
+      "tag": "zh-Hans",
+      "route_key": "zh-Hans",
+      "aliases": [
+        "zh",
+        "zh-CN",
+        "zh-SG",
+        "zh-Hans-CN",
+        "zh-Hans-SG"
+      ],
+      "script": "Hans",
+      "dir": "ltr",
+      "format_locale": "zh-CN",
+      "display_name": "简体中文",
+      "audience": "Simplified Chinese readers"
     }
   ]
 }

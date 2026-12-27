@@ -1,0 +1,94 @@
+title: 测验 1　初识 Doris，分析第一批订单
+description: 通过六道单选题检验本模块的学习成果。连接 Doris，导入订单样本，核对订单明细与金额。
+questions:
+- id: transaction_or_analysis
+  type: single_choice
+  objective: 区分处理一笔交易和分析一批订单。
+  prompt: 零售商把结账请求与上月订单报表分开处理。哪一项属于分析负载？
+  options:
+  - id: submit_and_deduct
+    text: 在同一笔业务操作中提交订单并扣减库存
+  - id: summarize_orders_by_date
+    text: 读取整月订单，按日期统计订单数和总金额
+  - id: address_lookup
+    text: 查询一笔订单的收货地址，供顾客确认或修改
+  - id: record_payment_status
+    text: 记录支付结果并更新相应订单的状态
+  answer: summarize_orders_by_date
+  explanation: 按日期汇总大量订单即使只返回几行也属于分析。下单扣库存和记录支付属于事务。查地址虽然用了 SELECT，服务的也是单笔交易。
+- id: doris_between_systems
+  type: single_choice
+  objective: 说明 Doris 如何在业务数据库与分析用户之间提供服务。
+  prompt: 网店既要保证结账迅速，又要让分析师研究近两年逐小时的销售趋势。怎样分工？
+  options:
+  - id: source_transactions_doris_analytics
+    text: 业务库处理结账，Doris 接收订单并提供分析查询
+  - id: doris_handles_checkout
+    text: 让 Doris 取代结账数据库，兼顾结账与分析两项工作
+  - id: analysts_query_source
+    text: 分析师直接查询业务库，Doris 只保存业务表的备份
+  - id: doris_only_stores
+    text: Doris 存放订单，业务库读取 Doris 副本计算小时趋势
+  answer: source_transactions_doris_analytics
+  explanation: 业务库继续处理事务，Doris 在收到的数据上计算趋势，可以避免重型分析拖慢结账。仅做备份无法分担查询，分析库也不应在这一方案中接管结账。
+- id: fe_and_be_roles
+  type: single_choice
+  objective: 说明存算一体架构中 Frontend（FE）和 Backend（BE）的分工。
+  prompt: SQL 客户端向存算一体的课程沙箱提交订单聚合查询。FE 和 BE 各自负责什么？
+  options:
+  - id: fe_plans_be_executes
+    text: FE 接收并规划 SQL，BE 存储和执行
+  - id: fe_scans_be_persists
+    text: FE 管理元数据并扫描订单行，BE 只把文件写入磁盘
+  - id: client_splits_plan
+    text: 客户端拆分查询计划，FE 将各部分转发给 BE
+  - id: fe_stores_table_data
+    text: FE 存储表数据，BE 只缓存热点数据并返回结果
+  answer: fe_plans_be_executes
+  explanation: 客户端提交 SQL。FE 管理元数据，生成分布式计划并协调执行。存算一体架构中的 BE 存储表数据，执行扫描、过滤和聚合。
+- id: what_the_mysql_protocol_gives
+  type: single_choice
+  objective: 说明通过 MySQL 协议连接 Doris 能做什么、有哪些限制。
+  prompt: MySQL 客户端和使用 MySQL 驱动的 BI 工具都能连接 Doris，SELECT VERSION() 返回 5.7.99。哪项结论正确？
+  options:
+  - id: tools_send_sql_only
+    text: 工具能连接，数据需另行导入，SQL 遵循 Doris 语义
+  - id: doris_mirrors_mysql
+    text: Doris 已自动镜像团队的 MySQL 库并持续同步各表
+  - id: everything_like_mysql_57
+    text: 版本号说明 Doris 在所有语句和设置上都与 MySQL 5.7 一致
+  - id: mysql_server_retired
+    text: MySQL 服务器已经把表迁到 Doris，现在可以关闭服务器
+  answer: tools_send_sql_only
+  explanation: 协议兼容使客户端能够连接，连接本身不会复制数据或改变 MySQL。5.7.99 是面向客户端报告的兼容版本。实际 Doris 版本可查 SHOW FRONTENDS 和 SHOW BACKENDS。表模型和设置仍按 Doris 的规则处理。
+- id: filter_and_group_by_date
+  type: single_choice
+  objective: 用 SQL 筛选订单并按日期汇总。
+  prompt: orders_sample 每笔订单一行。要按日期统计金额至少为 300 的订单数和总金额，再按日期排序。以下方案都先用 WHERE order_amount >= 300，最后用 ORDER BY order_date，中间应怎样写？
+  options:
+  - id: where_then_group_by_date
+    text: 按 order_date 分组，计算 COUNT(*) 和 SUM(order_amount)
+  - id: group_by_order_id
+    text: 按 order_id 分组，计算 COUNT(*) 和 SUM(order_amount)
+  - id: order_by_without_group
+    text: 不分组，逐行列出符合条件的 order_id 和 order_amount
+  - id: average_instead_of_sum
+    text: 按 order_date 分组，计算 COUNT(*) 和 AVG(order_amount)
+  answer: where_then_group_by_date
+  explanation: WHERE 先筛订单，按日期分组后每天一行，COUNT(*) 统计订单数，SUM 计算总额。按订单号分组或只排序仍是明细粒度，AVG 求得的是均值。
+- id: what_an_amount_shows
+  type: single_choice
+  objective: 解释订单税前金额的含义和样本总额的适用范围。
+  prompt: 商店导出 20 笔抽样订单，税前金额共 8,600.00，导出文件没有支付字段。能得出什么结论？
+  options:
+  - id: sample_pre_tax_total
+    text: 20 笔样本税前共 8,600.00
+  - id: whole_day_total
+    text: 该店当天所有订单税前金额共 8,600.00
+  - id: all_unpaid
+    text: 未显示支付信息，说明 20 笔订单全部未付款
+  - id: amount_received
+    text: 商店已从这些顾客手中收到 8,600.00 货款
+  answer: sample_pre_tax_total
+  explanation: 样本不能代表全天所有订单。缺少支付字段只说明没有相应数据。税前订单金额反映订购金额，实际收款需查支付或账户记录。
+passing_score_percent: 80

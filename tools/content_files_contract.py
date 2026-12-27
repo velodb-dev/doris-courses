@@ -13,6 +13,7 @@ import content_contract_v2 as c
 # The overlay-v2 registry is pinned by historical releases. File-v3 has
 # its own additive registry and inventories both raw and rendered resources.
 REGISTRY = c.read_json((Path(__file__).resolve().parents[1] / 'contracts/v3/locales.json').read_bytes())
+LOCALES = [row['tag'] for row in REGISTRY['locales']]
 MAX_PACKAGE_BYTES = 192 * 1024 * 1024
 CONTRACT_VERSION = '3.0.0'
 KIND = 'doris-course-files'
@@ -152,7 +153,7 @@ def validate_package(root, *, source=None, expected_ref=None, expected_digest=No
         c.fail('invalid course-files source/builder binding')
     locales = package['available_locales']
     if (not isinstance(locales, list) or not locales or locales[0] != 'en' or len(set(locales)) != len(locales)
-            or any(tag not in {r['tag'] for r in REGISTRY['locales']} for tag in locales)
+            or any(tag not in LOCALES for tag in locales)
             or package['default_locale'] not in locales or set(package['locale_digests']) != set(locales)):
         c.fail('invalid installed language set')
     inventory = c.index_by(snapshot['files'], 'path', 'file')

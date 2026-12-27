@@ -37,6 +37,7 @@ jobs:
         # been revised must also meet the answer-balance thresholds.
         run: |
           python tools/check_quiz_balance.py
+          python tools/check_quiz_balance.py --strict doris-course/zh-Hans
           python tools/check_quiz_balance.py --strict doris-course/04-ai-integrations
           python tools/check_quiz_balance.py --strict doris-course/03-observability
           python tools/check_quiz_balance.py --strict doris-course/02-data-warehousing

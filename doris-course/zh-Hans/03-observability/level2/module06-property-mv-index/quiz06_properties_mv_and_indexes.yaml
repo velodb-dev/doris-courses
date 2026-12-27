@@ -1,0 +1,94 @@
+title: 测验 6　表属性、物化视图与索引
+description: 通过六道单选题检验本模块的学习成果。检查写入与压缩开销，使用倒排索引和物化视图加速查询。
+questions:
+- id: read_missing_compression
+  type: single_choice
+  objective: 从 SHOW CREATE TABLE 及版本默认值判断实际存储属性。
+  prompt: 导出器建 otel_logs 时设置 "compression" = "zstd"，但 Doris 4.1.3 的 SHOW CREATE TABLE otel_logs 没有 compression 这一行。说明什么？
+  options:
+  - id: default_omitted
+    text: 使用 ZSTD，建表输出省略了这个默认属性
+  - id: lz4f_default
+    text: 使用默认的 LZ4F，因为导出器指定的压缩属性被忽略
+  - id: uncompressed
+    text: 没有压缩，因为建表输出中省略的属性都未设置
+  - id: per_partition
+    text: 每个分区单独设置压缩算法，需要通过 SHOW PARTITIONS 查看
+  answer: default_omitted
+  explanation: Doris 4.x 的默认压缩算法是 ZSTD，与导出器指定值一致，因此 SHOW CREATE TABLE 省略它。压缩算法在建表时指定，作用于整表。省略该行不表示未压缩。
+- id: fair_compression_test
+  type: single_choice
+  objective: 设计仅改变压缩算法的对照实验。
+  prompt: 要比较课程日志用 LZ4 和 ZSTD 时的磁盘占用。怎样单独测出算法影响？
+  options:
+  - id: same_rows_once
+    text: 新建两张仅压缩算法不同的表，各一次写入相同行，待 BE 上报后比较
+  - id: copy_vs_original
+    text: 把 otel_logs 复制到新建的 LZ4 表，INSERT 后立即与原表比较大小
+  - id: query_speed
+    text: 对两种压缩表执行相同查询并比较耗时，更快就表示更小
+  - id: alter_before_after
+    text: 用 ALTER 将 otel_logs 改为 LZ4，再比较修改前后的 SHOW DATA
+  answer: same_rows_once
+  explanation: 要统一布局、输入和导入批次，等约一分钟让 BE 上报。原表经历大量小批写入且带索引，新副本刚写完报告值还可能为 0。查询耗时不能衡量空间，Doris 4.1.3 也不支持用 ALTER 修改压缩算法。
+- id: match_phrase_tokens
+  type: single_choice
+  objective: 解释文本倒排索引如何匹配 MATCH_ANY、MATCH_ALL 和 MATCH_PHRASE。
+  prompt: idx_body 使用 unicode 分词，启用了 lower_case 和 support_phrase。什么条件能找到访问日志中的 "POST /api/checkout?currencyCode=USD HTTP/1.1" 500？
+  options:
+  - id: two_short_phrases
+    text: body MATCH_PHRASE 'post api checkout' AND body MATCH_PHRASE 'http 1.1 500'
+  - id: one_long_phrase
+    text: body MATCH_PHRASE 'POST /api/checkout HTTP/1.1 500'
+  - id: like_lowercase
+    text: body LIKE '%post /api/checkout%' AND body LIKE '%HTTP/1.1" 500%'
+  - id: match_all_currency
+    text: body MATCH_ALL 'checkout currency 500'
+  answer: two_short_phrases
+  explanation: 分词并转小写后，两个短语分别连续。长短语被 currencycode 和 usd 隔开。LIKE 按字符区分大小写，post 匹配不到 POST。MATCH_ALL 要求每个词都出现，实际词是 currencycode，没有独立的 currency。
+- id: read_scan_counters
+  type: single_choice
+  objective: 解读 Query Profile 的行数计数器，明确能得出哪些结论。
+  prompt: 查失败结账记录时，无索引的 Profile 显示 RowsExprPredFiltered 79,840、RowsRead 27。有索引时为 RowsInvertedIndexFiltered 79,840、RowsRead 27。计数器能证明什么？
+  options:
+  - id: read_every_body
+    text: 无索引时逐行读取正文再筛出 27 行，有索引时可提前跳过其余行
+  - id: speedup_ratio
+    text: 索引让查询快了约 3,000 倍，倍数就是跳过行数与读取行数之比
+  - id: zone_maps
+    text: 两次都是 body 的 Zone Map 排除了 79,840 行，倒排索引只负责计数
+  - id: every_search
+    text: 开启索引后，所有 otel_logs 搜索在读取前都会跳过相同的 79,840 行
+  answer: read_every_body
+  explanation: 计数器说明过滤发生在哪一步。无索引要读取并分词，有索引可先排除不匹配行。RowsStatsFiltered 为 0，最小最大值无法判断文本含有哪些词。这些数字只适用于本次数据和查询，不能推导加速倍数。
+- id: view_lifecycle
+  type: single_choice
+  objective: 说明同步物化视图如何构建、更新和存储。
+  prompt: 刚在 otel_traces 上执行完 CREATE MATERIALIZED VIEW server_minutes_mv。哪项描述正确？
+  options:
+  - id: job_then_loads
+    text: 后台作业先处理已有行，之后每次导入都在同一事务中维护视图
+  - id: ready_at_return
+    text: CREATE 返回前视图已构建完毕，包含全部现有数据
+  - id: scheduled_refresh
+    text: 与服务调用图作业一样，Doris 每 10 分钟定时刷新一次
+  - id: separate_table
+    text: 它是独立表，查询必须把 FROM 中的 otel_traces 改成视图名
+  answer: job_then_loads
+  explanation: CREATE 返回表示已接受定义。用 SHOW ALTER TABLE MATERIALIZED VIEW 确认状态为 FINISHED。此后同步物化视图随写入事务更新，在 DESC ... ALL 中表现为 AGG_KEYS 索引。查询仍引用基表，定时刷新属于异步视图。
+- id: predict_view_rewrite
+  type: single_choice
+  objective: 判断 Doris 能否用物化视图回答某个查询。
+  prompt: server_minutes_mv 只对服务端 Span 按 date_trunc(end_time, 'minute') 和 service_name 分组，保存 COUNT 和 SUM。哪条查询可利用它？
+  options:
+  - id: coarser_grain
+    text: 用 date_trunc(end_time, 'minute') 过滤，统计最近 30 分钟各服务的服务端 Span 数
+  - id: raw_end_time
+    text: 用 end_time >= UTC_TIMESTAMP() - INTERVAL 30 MINUTE 过滤，统计各服务的服务端 Span 数
+  - id: all_spans
+    text: 按服务和分钟统计全部 Span，含客户端和内部 Span
+  - id: max_duration
+    text: 按服务和分钟用 MAX(duration) 求服务端 Span 的最大耗时
+  answer: coarser_grain
+  explanation: 过滤表达式和视图一致时，可按服务累加各分钟的计数。视图只保留分钟，无法按原始 end_time 精确过滤。它没有其他类型的 Span，也无法从计数和总和还原最大值。
+passing_score_percent: 80

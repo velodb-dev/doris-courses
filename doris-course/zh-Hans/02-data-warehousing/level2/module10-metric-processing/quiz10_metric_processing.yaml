@@ -1,0 +1,94 @@
+title: 测验 10　指标计算与交付
+description: 通过六道单选题检验本模块的学习成果。按统一口径汇总指标，逐组与明细核对后再交付。
+questions:
+- id: metric_contract
+  type: single_choice
+  objective: 写 SQL 前定义统计范围、粒度、度量、时间规则和比率算法。
+  prompt: 两张仪表板显示 1 月 1 日的平均订单金额，一张是 132.00，另一张是 133.33。SQL 都合法。怎样解决分歧？
+  options:
+  - id: write_contract
+    text: 约定按当天总金额除以总订单数计算均值
+  - id: same_table
+    text: 让两条查询都读取同一张服务表，确保看到相同的存储行
+  - id: round_both
+    text: 把两个结果四舍五入为整数，消除小数运算造成的差异
+  - id: take_higher
+    text: 直接取较高者，因为平均地区均值总会低估大地区的影响
+  answer: write_contract
+  explanation: EAST 的 144.00 和 WEST 的 120.00 等权平均为 132.00，全天 1200.00 除以 9 单得到 133.33。应明确统计对象、粒度、指标和比率算法。同样的数据能算出两者，大小关系也并不固定。
+- id: rebuild_service
+  type: single_choice
+  objective: 按约定粒度构建服务表，重跑时重建结果以免重复计入同一批。
+  prompt: 作业把每日汇总写入值列用 SUM 的聚合模型服务表。重试后 1 月 1 日 EAST 从 5 单、720.00 变成 10 单、1440.00。应怎样处理？
+  options:
+  - id: rebuild
+    text: 从明细重建，或确保每批只导入一次
+  - id: keep_inserting
+    text: 继续追加，聚合模型会自动丢弃与已有键相同的记录
+  - id: store_average
+    text: 改存平均订单金额，重复导入同一批不会影响平均值
+  - id: divide_by_retries
+    text: 把存量值除以重试次数，就能恢复正确合计
+  answer: rebuild
+  explanation: SUM 会累加所有同键贡献，无法区分新订单和重试。唯一键模型才会替换旧值。均值不能跨粒度直接相加，也不能假定每行都重试了同样次数。
+- id: full_outer_reconcile
+  type: single_choice
+  objective: 用全外连接核对服务表与明细。
+  prompt: 按日期和地区用 INNER JOIN 对账，明细汇总与服务表的所有匹配行都一致。但 1 月 2 日服务表导入失败。这次对账显示什么？
+  options:
+  - id: misses_day
+    text: 内连接不会显示缺失的 1 月 2 日
+  - id: shows_zero
+    text: 该日服务表的订单数为 0，可看出导入失败
+  - id: raises_error
+    text: 连接报错，因为一侧缺少对应键的行
+  - id: shows_null
+    text: 该日服务表一侧为 NULL，说明导入失败
+  answer: misses_day
+  explanation: 内连接让整天缺失的记录退出比较，对账仍可能通过。全外连接才会保留该日并在服务表侧显示 NULL。缺少匹配不会报错，也不会自动产生零值。
+- id: window_grain
+  type: single_choice
+  objective: 用窗口函数和条件聚合保持结果粒度。
+  prompt: 报表每天一行，同时显示当天金额和截至当天的累计金额。怎样查询？
+  options:
+  - id: cte_then_window
+    text: 用 CTE 按日期汇总，再做 SUM(amount) OVER (ORDER BY order_date)
+  - id: window_on_regions
+    text: 直接在每日各地区的服务行上开同样的窗口，将每行当作一天
+  - id: sum_of_window
+    text: 用窗口给每笔订单附上当天总额，再按天把该列加总
+  - id: lag_only
+    text: 用 LAG(amount) OVER (ORDER BY order_date) 得到此前所有日期的总额
+  answer: cte_then_window
+  explanation: CTE 先得到每天一行，窗口再逐日累加，保留该粒度。在地区行上开窗仍有多行，重复累加附在每单上的日总额会多算。LAG 只取前一行。
+- id: paid_gmv
+  type: single_choice
+  objective: 区分支付 GMV、订单金额和净收款，保留各比率的分子和分母。
+  prompt: 案例中排除已取消订单后，订单金额为 800.00。窗口内支付合计 660.00，另有一笔已付款订单在窗口内退款 50.00。支付 GMV 和净收款各是多少？
+  options:
+  - id: paid_then_net
+    text: 支付 GMV 为 660.00，净收款为 610.00
+  - id: order_amount
+    text: 支付 GMV 为 800.00，所有未取消订单都算已支付
+  - id: refund_first
+    text: 支付 GMV 为 610.00，退款直接从支付 GMV 中扣除
+  - id: status_based
+    text: 只统计当前状态为 PAID 的订单，剔除退款订单
+  answer: paid_then_net
+  explanation: 支付 GMV 来自窗口内去重后的支付事实。退款单独记录，净收款为 660.00 减 50.00。未取消的订单可能未付，PARTIALLY_REFUNDED 状态也不会抹去原来的支付。
+- id: distinct_and_proof
+  type: single_choice
+  objective: 选择精确或近似去重，核对结果并实测工作量来验证优化。
+  prompt: 财务对账要求付费客户数精确到人，有人因 HLL 在样本上完全吻合而建议采用。另有一张较小的服务表把耗时从 7.2 ms 降到 3.7 ms。应怎样判断？
+  options:
+  - id: exact_and_prove
+    text: 财务精确去重，优化看结果一致性和 Profile
+  - id: hll_matched
+    text: 财务可直接用 HLL，因为样本完全吻合证明误差为零
+  - id: timing_enough
+    text: 立即采用服务表，耗时下降足以证明读取行数变少
+  - id: bitmap_strings
+    text: 对客户姓名直接建 Bitmap，它能精确统计任意类型
+  answer: exact_and_prove
+  explanation: 精确对账可用 COUNT(DISTINCT) 或基于非负整数 ID 的 Bitmap。HLL 是估算，单次吻合不能保证误差。优化要先核对结果，再由 Profile 确认节省的工作，最后结合条件看耗时。
+passing_score_percent: 80

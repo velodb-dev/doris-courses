@@ -6,7 +6,13 @@
   const ctx = JSON.parse(node.dataset.localeContext);
   const match = value => ctx.locales.find(row => [row.tag, ...row.aliases].some(x => x.toLowerCase() === String(value).toLowerCase()))?.tag;
   const browserMatch = value => {
-    while (value) { const tag = match(value); if (tag) return tag; value = value.includes('-') ? value.slice(0, value.lastIndexOf('-')) : ''; }
+    while (value) {
+      const tag = match(value);
+      if (tag) return tag;
+      // Keep Traditional Chinese preferences distinct from the zh alias.
+      if (/^zh-(hant|tw|hk|mo)$/i.test(value)) break;
+      value = value.includes('-') ? value.slice(0, value.lastIndexOf('-')) : '';
+    }
   };
   const current = new URL(location.href);
   const explicit = current.searchParams.has('locale');

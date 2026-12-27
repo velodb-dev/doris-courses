@@ -1,0 +1,94 @@
+title: 测验 5　批量导入与持续导入
+description: 通过六道单选题检验本模块的学习成果。批量导入订单并验证重试行为，了解持续导入的适用场景。
+questions:
+- id: choose_a_load_method
+  type: single_choice
+  objective: 按本地文件、对象存储、消息流、数据库变更或高频小批写入选择导入方式。
+  prompt: 有三种输入。分析师电脑上的一次性 CSV、对象存储中要先用 SQL 查看再保存的一个月 Parquet 文件，以及应用每秒大量逐笔写入的订单。怎样搭配？
+  options:
+  - id: stream_s3_group_commit
+    text: CSV 用 Stream Load，Parquet 用 S3 表值函数配合 INSERT INTO SELECT，逐笔写入用 Group Commit
+  - id: broker_load_for_everything
+    text: CSV 和 Parquet 都用 Broker Load，应用每写一笔订单也新建一个 Broker Load 作业
+  - id: routine_load_for_files
+    text: CSV 和 Parquet 都用 Routine Load 记录进度，每笔订单单独 Stream Load 且关闭 Group Commit
+  - id: catalog_for_laptop_file
+    text: 为本机 CSV 和 Parquet 建外部 Catalog，每个新订单单独执行一次 INSERT INTO SELECT
+  answer: stream_s3_group_commit
+  explanation: Stream Load 适合推送本地有限批次，S3 表值函数便于先查后导，Group Commit 合并小事务。Broker Load 适合对象存储中的大批文件，Routine Load 消费消息流，外部 Catalog 访问其他系统的表。
+- id: map_fields_to_columns
+  type: single_choice
+  objective: 将 CSV 列位置、Parquet 字段和默认值映射到目标列。
+  prompt: 无表头 CSV 的顺序为 customer_id、order_id、amount，目标表第一列却是 order_id。历史 Parquet 有字段名。各来源均未提供新订单的支付状态。怎样正确导入？
+  options:
+  - id: columns_names_and_no_payment_default
+    text: 按文件顺序声明 CSV 列，按字段名读 Parquet，支付状态等源端提供
+  - id: trust_the_table_order
+    text: 两个 ID 都是整数，CSV 靠类型校验即可，Parquet 也用相同设置
+  - id: default_payment_paid
+    text: 明确 CSV 列映射，支付状态默认设为 PAID，保证每行都有值
+  - id: csv_separator_for_parquet
+    text: 明确 CSV 列映射，Parquet 也指定逗号分隔并复用 CSV 的列顺序
+  answer: columns_names_and_no_payment_default
+  explanation: columns 按位置说明 CSV 中的值对应哪一列。两个整数对调也能通过类型检查。Parquet 自带字段名，不按逗号切分。只有业务规则能确定缺失值含义时才可设默认值，不能凭空推断已付款。
+- id: judge_a_load
+  type: single_choice
+  objective: 结合响应、目标行、表间关系和金额判断导入结果。
+  prompt: 导入 100 行，HTTP 返回 200，JSON 显示 Status Success、NumberLoadedRows 98、NumberFilteredRows 2。任务要求每笔订单都入库。该如何判断？
+  options:
+  - id: two_rows_missing
+    text: 导入不完整，应查明两条被过滤的记录及原因，修正后再次核对
+  - id: http_200_is_success
+    text: 导入完成，HTTP 200 足以说明 Doris 已保存整个文件
+  - id: success_means_all_rows
+    text: 导入完成，Status Success 说明文件中的每一行都已写入
+  - id: filtered_rows_are_duplicates
+    text: 导入完成，被过滤的两行是 Doris 主动消除的重复数据
+  answer: two_rows_missing
+  explanation: HTTP 200 表示请求得到响应，Success 说明在允许的过滤比例内提交成功。两行可能因类型转换等检查失败而被拒。应通过 ErrorURL 定位，修正后核对行数与金额。
+- id: retry_with_the_label
+  type: single_choice
+  objective: 用 Label 安全重试批次，区分批次重试与业务去重。
+  prompt: 向明细表 Stream Load 十笔新订单时客户端超时，提交结果未知。怎样重试可以避免重复？
+  options:
+  - id: same_label_soon
+    text: 几小时内用同一标签重发，若首次已提交则不会再写
+  - id: new_label_now
+    text: 立即用新标签重发，可能失败的标签不能重复使用
+  - id: same_label_after_days
+    text: 两天后用相同标签重发，等 Doris 清掉首次导入的结果
+  - id: same_label_group_commit
+    text: 用相同标签并启用 Group Commit，把两次请求合并为一次事务
+  answer: same_label_soon
+  explanation: 课程环境在导入结束后保留标签 12 小时。有效期内若已提交，重试返回 Label Already Exists。新标签或过期后重发可能重复写入。Group Commit 请求不能带标签。跨批次业务去重还需业务键和版本。
+- id: group_commit_visibility
+  type: single_choice
+  objective: 说明 Group Commit 如何合并小批写入，以及何时可查。
+  prompt: 应用依次发送十个单笔订单的 Stream Load 请求，group_commit 为 async_mode，表的 group_commit_interval_ms 为 2000。收到第十个响应立即查订单数，会看到什么？
+  options:
+  - id: maybe_none_yet
+    text: 可能还看不到，写入预写日志就能应答
+  - id: all_ten_visible
+    text: 一定能看到十笔，因为每个请求都已返回 Success
+  - id: ten_transactions
+    text: 已经产生十个事务和十个新版本，每次响应前对应订单都已可见
+  - id: needs_commit_statement
+    text: 一笔也看不到，必须由应用明确执行 COMMIT 才能查询
+  answer: maybe_none_yet
+  explanation: async_mode 在数据写入预写日志后应答，达到时间或大小阈值时自动合并提交。此例中十行可能约两秒后一起可见，只产生一个事务和一个新版本。逐次提交是 off_mode 的行为。
+- id: grains_and_definitions
+  type: single_choice
+  objective: 区分 WWI 历史订单、账户收款和模拟新订单的粒度及金额口径。
+  prompt: 想将 WWI 订单行、客户账户收款和课程模拟订单用于日销售分析。一笔订单有多行，收款按客户账户记录。怎样保留各来源的业务含义？
+  options:
+  - id: lines_by_order_receipts_apart
+    text: 将明细汇总到订单，不把账户收款归到单笔订单，明确标记模拟数据
+  - id: count_lines_as_orders
+    text: 将每条明细算作一笔订单，把收款计入推测对应的下单日
+  - id: split_receipts_evenly
+    text: 将账户收款均分给客户当月所有订单，再混入模拟订单
+  - id: drop_simulated_flag
+    text: 按订单汇总明细，删除来源列，把 WWI 与模拟订单拼成连续历史
+  answer: lines_by_order_receipts_apart
+  explanation: 按订单汇总数量乘单价，按不同订单号计数。账户收款不能凭猜测或均摊归属到订单。模拟订单要保留 COURSE_SIMULATION 标记，避免混入真实历史。
+passing_score_percent: 80

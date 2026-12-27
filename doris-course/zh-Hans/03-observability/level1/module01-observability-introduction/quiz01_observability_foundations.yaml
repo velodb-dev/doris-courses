@@ -1,0 +1,94 @@
+title: 测验 1　DOG 技术栈与可观测性基础
+description: 通过六道单选题检验本模块的学习成果。在示例商城复现支付故障，跟踪日志、指标和链路数据如何进入 Doris。
+questions:
+- id: choose_signal_for_failing_step
+  type: single_choice
+  objective: 根据排障问题选择日志、指标或链路追踪。
+  prompt: 有顾客反映部分订单失败。值班工程师想查明某笔失败订单经过了哪些服务，哪一步返回错误。哪种信号能直接回答？
+  options:
+  - id: traces
+    text: 链路追踪，按链路 ID 串起各服务的调用
+  - id: metrics
+    text: 指标，每分钟扣款失败次数能展现每笔订单的请求路径
+  - id: logs
+    text: 日志，每个服务都会为每次请求写一行并指明故障服务
+  - id: dashboard
+    text: 仪表板，面板会自动把一次请求涉及的服务连接到一起
+  answer: traces
+  explanation: 链路 ID 串起同一请求的各段调用，Span 状态标出错误。计数器只反映频率。日志内容由服务决定，演示中的支付和结账服务未向采集器发送日志。仪表板只展示查询结果。
+- id: join_spans_by_their_ids
+  type: single_choice
+  objective: 说明链路 ID 和父 Span ID 如何串起一次请求。
+  prompt: otel_traces 中，A 的 Span ID 为 7f3a，没有父 Span ID。B 与 A 的链路 ID 相同，父 Span ID 为 7f3a。C 的链路 ID 不同。能得出什么结论？
+  options:
+  - id: b_child_of_a
+    text: B 是同一请求中 A 的子 Span，C 属于另一个请求
+  - id: c_parent_of_a
+    text: C 是 A 的父 Span，因为 A 没有自己的父 Span ID
+  - id: same_service
+    text: A 和 B 由同一服务写入，因为它们共享链路 ID
+  - id: b_reports_error
+    text: B 失败了，父 Span ID 表示它向父调用报告错误
+  answer: b_child_of_a
+  explanation: 同一请求的链路 ID 会随上下文跨服务传播。A 是根 Span，B 的父 ID 指向 A。C 属于另一条链路。判断错误要看状态码，父 ID 只描述调用关系。
+- id: assign_dog_responsibilities
+  type: single_choice
+  objective: 区分 DOG 各组件在采集、存储和可视化中的职责。
+  prompt: 团队用 DOG 技术栈处理多个服务的日志、指标和链路数据。各组件怎样分工？
+  options:
+  - id: collector_doris_grafana
+    text: Collector 接收并导出遥测数据，Doris 存储和查询，Grafana 展示
+  - id: grafana_stores
+    text: Grafana 在仪表板中保存遥测数据，Doris 采集，Collector 绘图
+  - id: doris_collects
+    text: Doris 从各服务拉取数据，Grafana 保存原始记录，Collector 处理登录
+  - id: services_store
+    text: 每个服务保存自己的全部遥测数据，Doris 和 Grafana 只缓存近期请求
+  answer: collector_doris_grafana
+  explanation: OpenTelemetry Collector 接收和处理遥测数据，再通过导出器写入 Doris。Doris 提供表存储和 SQL 查询。Grafana 用于搜索、链路展示、仪表板与告警，保存的是面板定义和设置。
+- id: follow_demo_telemetry_path
+  type: single_choice
+  objective: 追踪演示服务的遥测数据如何进入 Doris 表。
+  prompt: 演示应用自己的 Collector 停止了，DOG Collector 和 Doris 仍正常运行。Doris 中的遥测数据会怎样变化？
+  options:
+  - id: demo_rows_stop
+    text: 演示服务的数据中断，DOG 自采的主机指标继续入库
+  - id: services_switch
+    text: 演示服务会自动改为直连 DOG Collector，入库情况没有变化
+  - id: doris_pulls_later
+    text: 演示 Collector 恢复后，Doris 会主动向各服务拉取遗漏数据
+  - id: all_tables_stop
+    text: 所有表都停止接收数据，因为所有遥测数据都经过演示 Collector
+  answer: demo_rows_stop
+  explanation: 演示服务通过 OTLP 发给自己的 Collector，再转发给 DOG Collector。主机指标绕过前者。服务不会自动切换目的地，Doris 也不会主动回拉。未到达采集器的数据可能丢失。
+- id: prove_demo_telemetry_reached_doris
+  type: single_choice
+  objective: 判断哪些证据能证明遥测数据已写入 Doris。
+  prompt: 启动演示应用后，什么最能证明链路数据已写入 Doris？
+  options:
+  - id: recent_rows
+    text: otel_traces 中能查到最近几分钟来自演示服务的新记录
+  - id: containers_running
+    text: 演示应用的 23 个容器和 DOG 技术栈的 4 个容器都在运行
+  - id: storefront_answers
+    text: 商城页面能打开，也能顺利把商品加入购物车
+  - id: collector_ready
+    text: DOG Collector 日志显示已就绪并已启动链路处理管道
+  answer: recent_rows
+  explanation: 目标表中的近期 Span 能证明发送、转发、导出和导入均已走通。容器启动、商城可访问或采集器就绪，都不能证明已有数据成功入库。
+- id: confirm_payment_failure
+  type: single_choice
+  objective: 用功能开关触发故障并通过遥测数据确认。
+  prompt: 把演示开关 paymentFailure 设为 50% 并保存后，怎样确认故障真的在发生？
+  options:
+  - id: error_spans
+    text: 新出现的 oteldemo.CheckoutService/PlaceOrder Span 状态为 STATUS_CODE_ERROR
+  - id: flag_page
+    text: 刷新开关页面后，paymentFailure 卡片仍然显示 50%
+  - id: error_logs
+    text: otel_logs 出现支付服务的 ERROR 日志，每次扣款失败对应一行
+  - id: host_cpu
+    text: 主机 CPU 上升，因为支付服务会重试每笔失败的扣款
+  answer: error_spans
+  explanation: 支付失败会让结账服务的 PlaceOrder Span 标记错误。开关页只反映已保存的配置。支付服务只往容器输出写错误日志，且会立即拒绝扣款，不做重试。
+passing_score_percent: 80

@@ -240,32 +240,28 @@
           "pattern": "^[0-9a-f]{40}$"
         },
         "available_locales": {
-          "enum": [
-            [
-              "en",
-              "kk-Cyrl"
-            ],
-            [
-              "en",
-              "ru"
-            ],
-            [
-              "en",
+          "type": "array",
+          "prefixItems": [
+            {
+              "const": "en"
+            }
+          ],
+          "items": {
+            "enum": [
               "kk-Cyrl",
-              "ru"
-            ],
-            [
-              "en",
               "ru",
-              "kk-Cyrl"
+              "zh-Hans"
             ]
-          ]
+          },
+          "minItems": 2,
+          "uniqueItems": true
         },
         "default_locale": {
           "enum": [
             "en",
             "kk-Cyrl",
-            "ru"
+            "ru",
+            "zh-Hans"
           ]
         },
         "locale_digests": {
@@ -280,6 +276,10 @@
               "pattern": "^[0-9a-f]{64}$"
             },
             "ru": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            },
+            "zh-Hans": {
               "type": "string",
               "pattern": "^[0-9a-f]{64}$"
             }
@@ -434,6 +434,42 @@
               "default_locale": {
                 "not": {
                   "const": "ru"
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "available_locales": {
+                "contains": {
+                  "const": "zh-Hans"
+                }
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "locale_digests": {
+                "required": [
+                  "zh-Hans"
+                ]
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "locale_digests": {
+                "not": {
+                  "required": [
+                    "zh-Hans"
+                  ]
+                }
+              },
+              "default_locale": {
+                "not": {
+                  "const": "zh-Hans"
                 }
               }
             }

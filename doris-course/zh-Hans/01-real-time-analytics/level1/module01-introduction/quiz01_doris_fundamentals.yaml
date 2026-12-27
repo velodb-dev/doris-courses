@@ -1,0 +1,94 @@
+title: 测验 1　Apache Doris 入门
+description: 通过六道单选题检验本模块的学习成果。启动 Doris，导入电商事件，为后续实验建立基准数据集。
+questions:
+- id: define_doris
+  type: single_choice
+  objective: 说明 Apache Doris 如何基于 MPP 架构提供开源的实时分析与搜索能力。
+  prompt: 哪一项最准确地描述了 Apache Doris？
+  options:
+  - id: bi_application
+    text: 保存分析师图表和仪表板的 BI 应用
+  - id: object_store
+    text: 为查询引擎保存 Parquet 文件的对象存储服务
+  - id: realtime_analytics
+    text: 采用 MPP 并行执行的开源实时分析与检索数据库
+  - id: oltp_plugin
+    text: 通过分析插件生成报表的行式事务数据库
+  answer: realtime_analytics
+  explanation: Doris 按列存储数据，用大规模并行处理（MPP）架构执行分析查询。BI 工具和对象存储可与它配合使用，分析和检索则是 Doris 自身的核心能力。
+- id: identify_olap
+  type: single_choice
+  objective: 根据请求读写数据的方式区分 OLAP 与 OLTP。
+  prompt: 哪项请求最符合 OLAP 的特点？
+  options:
+  - id: update_address
+    text: 修改一笔订单的收货地址并提交
+  - id: revenue_by_region
+    text: 按地区和小时汇总一亿条事件的营收
+  - id: payment_token
+    text: 按键查找一次结账会话当前的支付令牌
+  - id: reserve_inventory
+    text: 为购物车预留一件商品并提交事务
+  answer: revenue_by_region
+  explanation: 营收统计需要扫描和聚合大量记录。改地址、查令牌和预留库存都只涉及单个业务对象，属于典型的 OLTP 操作。判断依据是请求做了什么。
+- id: choose_cdc_reporting
+  type: single_choice
+  objective: 判断实时仪表板、面向客户的分析、可观测性、湖仓分析和 CDC 报表为何适合 Doris。
+  prompt: 电商公司要保留 OLTP 库作为业务主库。仪表板需在几秒内反映已提交的订单变更，且不能让主库承担大规模扫描。哪种方案最合适？
+  options:
+  - id: dashboard_on_oltp
+    text: 直接在 OLTP 库执行所有仪表板聚合
+  - id: nightly_export
+    text: 每晚向 Doris 导出一次主库全量快照
+  - id: object_storage_only
+    text: 把变更行写入对象存储，不配查询引擎
+  - id: cdc_to_doris
+    text: 用 CDC 将已提交变更同步到 Doris
+  answer: cdc_to_doris
+  explanation: 变更数据捕获（CDC）让主库负责事务，Doris 负责仪表板查询。直接扫描会增加主库负担，夜间快照可能落后一天，单靠文件无法执行查询。
+- id: fe_be_responsibilities
+  type: single_choice
+  objective: 说明 FE 与 BE 如何协作处理查询。
+  prompt: 哪一项正确描述了 Doris 处理查询的过程？
+  options:
+  - id: be_plans_fe_executes
+    text: BE 生成分布式计划，FE 执行各计划片段
+  - id: client_plans
+    text: MySQL 客户端规划查询，FE 和 BE 只存副本
+  - id: fe_plans_be_executes
+    text: FE 制订并分发计划片段，BE 节点执行
+  - id: fe_renders_charts
+    text: FE 在浏览器中绘图，BE 把图表转换成 SQL
+  answer: fe_plans_be_executes
+  explanation: 客户端提交 SQL，FE 负责解析、分析、优化并分发计划，BE 负责执行。在存算一体架构中，BE 还存储表数据。Frontend 指前端节点，并非图形界面。
+- id: choose_architecture
+  type: single_choice
+  objective: 比较存算一体和存算分离两种架构。
+  prompt: 团队想把持久数据放在共享对象存储中，让不同计算组独立扩缩容并隔离负载。应选哪种架构？
+  options:
+  - id: decoupled
+    text: 存算分离架构
+  - id: integrated
+    text: 存算一体架构
+  - id: oltp_replica
+    text: 事务数据库的只读副本
+  - id: files_without_doris
+    text: 直接查询对象存储中的 Parquet 文件，无需 Doris
+  answer: decoupled
+  explanation: 存算分离架构让各计算组共享持久数据，独立调配计算资源。存算一体架构由有状态的 BE 在本地磁盘存储数据，计算和存储一起扩展。只读副本或单独的文件都不能提供上述计算组能力。
+- id: check_the_load
+  type: single_choice
+  objective: 通过兼容 MySQL 的协议连接 Doris，建表、导入并用聚合查询核对结果。
+  prompt: 实验 1 中，INSERT INTO events SELECT ... FROM S3(...) 显示影响了 10,158,080 行。怎样验证内表 events 的当前内容？
+  options:
+  - id: count_and_range
+    text: 查 events 的 COUNT(*)、MIN(event_time) 和 MAX(event_time)
+  - id: rerun_s3_select
+    text: 再次执行带 LIMIT 10 的 S3 TVF 查询并逐行比较样本
+  - id: show_backends
+    text: 执行 SHOW BACKENDS，确认 BE 显示 Alive = true
+  - id: container_health
+    text: 用 docker ps 查看 doris-rta 容器健康状态是否正常
+  answer: count_and_range
+  explanation: 写入回执只反映本次操作。查内表才能核实共有 10,158,080 行，时间从 2019-12-01 00:00:12 到 2020-03-11 04:53:08。S3 TVF 读取源文件，节点和容器状态只能说明服务是否运行。
+passing_score_percent: 80

@@ -1,0 +1,94 @@
+title: 测验 3　Doris 表模型、分区与分桶
+description: 通过六道单选题检验本模块的学习成果。根据业务粒度和查询条件选择表模型、分区和分桶方式。
+questions:
+- id: same_writes_three_models
+  type: single_choice
+  objective: 预测同一批数据写入明细模型、唯一键模型和聚合模型后的结果。
+  prompt: 三种表都以 order_id 为键，未指定 Sequence 列。依次写入 (order_id, amount) 为 (17, 90)、(17, 85)、(23, 12) 的记录，每次等上次完成。聚合表用 SUM。结果如何？
+  options:
+  - id: three_rows_85_175
+    text: 明细表保留三行，订单 17 在唯一键表为 85，在聚合表为 175
+  - id: all_keep_latest
+    text: 三张表的键都是 order_id，所以订单 17 的金额都只保留最新的 85
+  - id: duplicate_rejects
+    text: 明细表拒绝订单 17 的第二行，唯一键表得到 85，聚合表得到 175
+  - id: unique_keeps_larger
+    text: 明细表保留三行，订单 17 在唯一键表取较大值 90，聚合表得到 175
+  answer: three_rows_85_175
+  explanation: 明细表的键用于排序，重复行照常保留。未设 Sequence 且依次完成写入时，唯一键表以后写入的 85 为准。聚合表累加 90 和 85 得 175。
+- id: model_and_keys
+  type: single_choice
+  objective: 为明细、当前状态和可累加指标选择表模型与键列。
+  prompt: 仪表板需要每笔订单的最新状态，审计需要所有不重复的状态变更事件。重试可能重发同一个 event_id。怎样同时满足两者？
+  options:
+  - id: order_id_and_event_id
+    text: 当前状态和事件都用唯一键表，分别以 order_id 和 event_id 为键
+  - id: order_id_for_both
+    text: 两种需求共用一张按 order_id 建的唯一键表，每个事件只属于一笔订单
+  - id: aggregate_by_status
+    text: 两种需求共用一张按 order_id 和状态建的聚合表，值列用 SUM
+  - id: duplicate_for_events
+    text: 状态表按 order_id 建唯一键，事件表按 event_id 建明细模型，保留每次重试
+  answer: order_id_and_event_id
+  explanation: 当前状态按订单唯一，历史记录按事件唯一，同一事件重发只会覆盖自身。按订单存历史会丢事件，按状态求和无法回答这两个问题。明细模型会重复记录重试。
+- id: four_design_choices
+  type: single_choice
+  objective: 区分分区、分桶、排序键与业务唯一键。
+  prompt: 一张按日期分区、按 HASH(order_id) 分桶的明细表因重试重复写入订单。同事建议增加桶数去重。哪项判断正确？
+  options:
+  - id: neither_removes_duplicates
+    text: 分区划范围，分桶分散数据，去重另需唯一键或业务规则
+  - id: more_buckets_deduplicate
+    text: 增加桶数后每个订单独占一桶，第二份写入时会自动消失
+  - id: sort_key_is_unique
+    text: 排序键已保证 order_id 唯一，重复行只是显示了两次
+  - id: partition_by_order_id
+    text: 改为按 order_id 分区，每个分区就只会保留一笔订单
+  answer: neither_removes_duplicates
+  explanation: 分区和分桶决定存放位置，明细模型的键决定排序。增加桶数或改变分区列都不会消除重复行。可采用唯一键、带版本的业务键或明确的去重规则。
+- id: partition_and_bucket_pruning
+  type: single_choice
+  objective: 通过 EXPLAIN 区分分区裁剪和分桶裁剪。
+  prompt: 表按日期分区，每天按 HASH(order_id) 分 4 桶。筛日期时计划为 partitions=1/2、tablets=4/4，加 order_id = 1 后变为 tablets=1/4。两个条件分别起了什么作用？
+  options:
+  - id: date_partitions_id_bucket
+    text: 日期裁掉另一天，订单号再裁掉当天的三个桶
+  - id: id_pruned_partitions
+    text: 订单号裁剪分区，日期没有参与哈希所以不起作用
+  - id: both_prune_partitions
+    text: 两个条件都裁剪分区，1/4 表示四个分区只读一个
+  - id: plan_reads_one_row
+    text: 日期排除了一个分区，1/4 表示查询只会读取一行
+  answer: date_partitions_id_bucket
+  explanation: 日期先选出一个分区。分桶列的等值条件再定位订单 1 可能所在的唯一桶。订单号不能排除日期，tablets 统计的是 Tablet，每个可能包含许多行。
+- id: merge_on_write
+  type: single_choice
+  objective: 说明写时合并（Merge-on-Write）在唯一键表中的作用。
+  prompt: 唯一键表设置 "enable_unique_key_merge_on_write" = "true"。订单 1 先写入 2300.00，再写入 2250.00。写时合并怎样处理？
+  options:
+  - id: marks_old_row_on_write
+    text: 写入时标记旧行，查询只返回 2250.00
+  - id: merges_at_query_time
+    text: 保留两行不做标记，直到查询订单 1 时才选出较大金额
+  - id: adds_on_write
+    text: 写入时把两笔金额相加，查询订单 1 得到 4550.00
+  - id: rejects_second_write
+    text: 拒绝第二次写入，因为同一个唯一键只能写入一次
+  answer: marks_old_row_on_write
+  explanation: 写时合并在写入阶段确定生效行，旧行稍后由 Compaction 清理。读时合并同样取较新的行，不比较金额大小。求和属于配置了 SUM 的聚合模型。
+- id: smaller_plan_not_speedup
+  type: single_choice
+  objective: 区分计划扫描范围缩小与实测性能提升。
+  prompt: 日期过滤再加 order_id = 1 后，计划从 tablets=4/4 变为 tablets=1/4，两次都查到了订单 1。能得出什么结论？
+  options:
+  - id: less_planned_work_measure_speed
+    text: 计划从读四个 Tablet 变为读一个，实际提速仍需测量
+  - id: four_times_faster
+    text: 查询速度提高四倍，因为 Tablet 数变为原来的四分之一
+  - id: more_accurate_result
+    text: 读取的 Tablet 少了，重复行可能性更低，结果更准确
+  - id: table_rebucketed
+    text: 过滤条件使表重新分桶，之后所有查询都只读一个 Tablet
+  answer: less_planned_work_measure_speed
+  explanation: 计划表明扫描范围缩小，耗时还取决于 Tablet 大小、缓存和固定开销，要在相同数据和机器上测量。十笔订单的两次查询可能耗时相近。裁剪既不改变表布局，也不提高答案精度。
+passing_score_percent: 80

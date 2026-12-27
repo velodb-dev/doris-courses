@@ -1,0 +1,94 @@
+title: 选修测验 5　持续导入
+description: 通过六道单选题，检验你能否根据输入来源选择持续导入方式、跟踪进度并在中断后恢复。
+questions:
+- id: progress_or_version
+  type: single_choice
+  objective: 解释作业为何保存进度，区分进度和业务版本。
+  prompt: Routine Load 读取 Kafka 的一个分区。位点 120 是订单 701 的版本 4，状态 DELIVERED。位点 121 是迟到的版本 2，状态 PAID。两种数字各决定什么？
+  options:
+  - id: offsets_resume_versions_decide
+    text: 按位点续读，按版本保留 DELIVERED
+  - id: later_offset_wins
+    text: 最后读取的位点更大，订单 701 变为 PAID
+  - id: version_is_the_resume_point
+    text: 最高版本决定重启位置，所以从位点 4 继续
+  - id: offset_orders_partitions
+    text: 位点决定这些事件与主题其他分区事件的先后顺序
+  answer: offsets_resume_versions_decide
+  explanation: 位点记录分区内的消费进度，无法跨分区排序。业务版本决定订单状态的新旧。迟到的 PAID 版本较低，不能覆盖 DELIVERED。
+- id: pause_resume_or_stop
+  type: single_choice
+  objective: 查看 Routine Load 的状态和进度，选择暂停、恢复或停止。
+  prompt: 检查目标表时要求 Routine Load 停写一小时，随后继续，消息不能重复或遗漏。该怎么做？
+  options:
+  - id: pause_then_resume
+    text: 先 PAUSE ROUTINE LOAD，一小时后 RESUME ROUTINE LOAD
+  - id: stop_then_recreate
+    text: 现在 STOP ROUTINE LOAD，一小时后从 OFFSET_BEGINNING 重建作业
+  - id: stop_then_resume
+    text: 现在 STOP ROUTINE LOAD，一小时后用 RESUME ROUTINE LOAD 接着读取
+  - id: pause_then_recreate
+    text: 现在 PAUSE ROUTINE LOAD，一小时后删除作业并从 OFFSET_END 重建
+  answer: pause_then_resume
+  explanation: 暂停保留进度，恢复时从原位点继续。STOP 会永久结束作业。重建后从开头读会重复，从末尾读会漏掉暂停期间到达的消息。
+- id: what_a_savepoint_keeps
+  type: single_choice
+  objective: 说明 CDC 如何从快照转入增量，检查点和保存点记录了什么。
+  prompt: Flink CDC 从 MySQL 快照启动，随后用保存点停止作业。MySQL 持续变化，一小时后从保存点恢复。要追上这段时间的变化且不重不漏，依赖什么？
+  options:
+  - id: position_state_and_binlog
+    text: 保存点中的 binlog 位点和算子状态，以及仍保留这段变更的 binlog
+  - id: snapshot_again
+    text: 恢复时重新读一次全表快照，Doris 按键保留每行的最新值
+  - id: master_status
+    text: MySQL 的 SHOW MASTER STATUS，它会给出停机前作业的读取进度
+  - id: latest_update_time
+    text: Doris 表中最后一次更新时间，它能唯一确定新的 binlog 事件
+  answer: position_state_and_binlog
+  explanation: 保存点记录消费位置和算子状态，恢复还要求日志未被清理。新快照无法还原期间的删除，SHOW MASTER STATUS 给出源端写入位置。时间戳可能重复，被删行也不会留下时间。
+- id: where_a_new_job_starts
+  type: single_choice
+  objective: 为新作业选择从头、从现在或从指定位点读取。
+  prompt: 新的 Doris 表要覆盖 MySQL 当前全部订单及后续所有变更。新建 Flink CDC 作业时应怎样启动？
+  options:
+  - id: initial_snapshot_then_binlog
+    text: 用 scan.startup.mode = initial，先读现有行的快照，再读 binlog
+  - id: latest_offset
+    text: 用 scan.startup.mode = latest-offset，只读启动后的 binlog 变更
+  - id: timestamp_of_oldest_order
+    text: 用 scan.startup.mode = timestamp，指定为最早订单的创建时间
+  - id: export_then_latest_offset
+    text: 今天先导出一次全量数据，一小时后再按 latest-offset 启动作业
+  answer: initial_snapshot_then_binlog
+  explanation: initial 衔接全量快照和增量日志。latest-offset 会漏掉之后不再变化的存量行。时间戳模式只读日志，日志通常未保留到最早订单。先导出再延迟启动还会留下空档。
+- id: deletes_reach_doris
+  type: single_choice
+  objective: 说明源库删除如何传递到 Doris 唯一键表。
+  prompt: MySQL 删除了一笔订单。Flink CDC 将该表写入 Doris 唯一键表。什么情况下 Doris 里的订单也会消失？
+  options:
+  - id: connector_sends_delete
+    text: 开启 sink.enable-delete，连接器把删除事件写成带删除标记的行
+  - id: nightly_cleanup
+    text: 作业只传新增和修改，必须等待每晚单独清理删除记录
+  - id: next_snapshot
+    text: 等待默认每天一次的全表快照，对照 MySQL 后删除
+  - id: compaction_removes_keys
+    text: 等 Compaction 检查源表，清掉源端已不存在的键
+  answer: connector_sends_delete
+  explanation: binlog 记录删除，CDC 读出后由连接器传递删除标记，唯一键表据此删除该键。初始快照只在启动时读取。Compaction 整理文件，不会到源库比对键。
+- id: files_found_by_name
+  type: single_choice
+  objective: 解释持续导入作业如何发现文件，为什么迟到且名称靠前的文件会被跳过。
+  prompt: 持续文件导入作业已读取 orders-007.parquet。随后 orders-006.parquet 迟到，再到达 orders-008.parquet。作业会导入哪些文件？
+  options:
+  - id: only_008
+    text: 只读 orders-008，名称排在当前进度之前的文件会跳过
+  - id: both_by_arrival
+    text: 按到达顺序读取两个文件，因为作业监听所有新文件
+  - id: only_006
+    text: 只读 orders-006，因为作业会先回头补齐缺号
+  - id: neither_without_insert
+    text: 两个都不读，直到有人重新执行 INSERT INTO SELECT
+  answer: only_008
+  explanation: 作业持续执行 INSERT INTO SELECT，以文件名排序判断进度，只读取排在上次文件名之后的文件。它不会按到达时间回溯，orders-006 需另行补导。
+passing_score_percent: 80

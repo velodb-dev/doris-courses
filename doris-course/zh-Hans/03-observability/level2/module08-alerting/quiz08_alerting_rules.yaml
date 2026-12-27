@@ -1,0 +1,94 @@
+title: 测验 8　使用 Grafana 配置告警
+description: 通过六道单选题检验本模块的学习成果。配置 Grafana 告警规则和通知路由，区分无数据与单台主机失联。
+questions:
+- id: choose_alert_expression
+  type: single_choice
+  objective: 编写能准确衡量告警对象的查询。
+  prompt: DOG Collector 将 system.cpu.utilization 写入 otel_metrics_gauge，每个 CPU 核心按 idle、user、system 等状态各写一行，value 表示时间占比。要在主机持续繁忙时通知运维，应使用哪种表达式？
+  options:
+  - id: every_row
+    text: 筛选 system.cpu.utilization，逐行把 value 与阈值比较
+  - id: all_states
+    text: 对每台主机最近一分钟各核心的所有状态求平均，再与阈值比较
+  - id: count_rows
+    text: 统计每台主机最近一分钟的样本行数，超过阈值就告警
+  - id: busy_share
+    text: 按主机用 1 减去最近一分钟的平均 idle 占比，再与阈值比较
+  answer: busy_share
+  explanation: 空闲主机的 idle 值接近 1，逐行比较会误报。各状态之和为 1，混合求平均不能体现繁忙度。行数反映采集频率。按主机计算非空闲占比可为每台主机生成独立告警实例。
+- id: predict_pending_states
+  type: single_choice
+  objective: 判断告警实例在 Normal、Pending 和 Alerting 之间如何转换。
+  prompt: 规则每 30 秒评估一次，等待期为 1 分钟。条件在 10:00:00 和 10:00:30 成立，10:01:00 不成立，从 10:01:30 起持续成立。何时进入 Alerting？
+  options:
+  - id: after_reset
+    text: 10:02:30，重新等待满一分钟后
+  - id: first_minute
+    text: 10:01:00，从条件第一次成立起满一分钟
+  - id: count_true
+    text: 10:01:30，累计已有三次评估满足条件
+  - id: stays_normal
+    text: 永远不会，一次不成立就会关闭规则，直到重新保存
+  answer: after_reset
+  explanation: 等待期内每次评估都要满足条件。10:01:00 条件不成立，实例回到 Normal，规则继续评估。10:01:30 重新计时，到 10:02:30 才连续满一分钟。
+- id: find_the_routing_problem
+  type: single_choice
+  objective: 区分联系点、通知策略和告警规则的职责。
+  prompt: 联系点 doris-course-email 的 Test 邮件已送达。但 Host CPU busy 触发后，oncall@example.com 没收到邮件，默认联系点的地址却收到了。应先检查什么？
+  options:
+  - id: policy_labels
+    text: 检查规则标签是否匹配 doris-course-email 的通知策略
+  - id: contact_address
+    text: 检查联系点地址，因为测试成功完全不能证明邮件可以送达
+  - id: rule_recipient
+    text: 检查规则的查询，结果中必须用一列返回收件地址
+  - id: smtp_server
+    text: 检查 Grafana 的 SMTP 配置，因为测试与正式告警走不同的邮件服务器
+  answer: policy_labels
+  explanation: 规则决定何时触发，通知策略按标签决定去向，联系点决定发送方式。未匹配其他策略就会走默认联系点。测试已证明成功投递过一次，且两者使用相同的 SMTP 配置。查询无需返回收件人。
+- id: preserve_host_dimension
+  type: single_choice
+  objective: 保留值班人员处理告警所需的标签。
+  prompt: CPU 告警必须告诉运维哪台主机受影响，查询可以返回主机名。怎样配置才能保留这项信息？
+  options:
+  - id: body_only
+    text: 把主机名替换成通用消息 CPU high
+  - id: random_node
+    text: 建规则时写死一个主机名，所有实例复用
+  - id: keep_dimension
+    text: 按主机评估，标签和通知都带主机名
+  - id: drop_dimension
+    text: 先把全部主机聚合成一个没有标签的数值再评估
+  answer: keep_dimension
+  explanation: 按 host 分组后，每台主机对应一个实例。Grafana 将查询结果中的文本列用作标签，host 可用于通知、路由和静默。通用文案、固定主机名或全局聚合都会丢失受影响主机的信息。
+- id: distinguish_missing_data_from_low_value
+  type: single_choice
+  objective: 选择缺失数据的处理方式，检测停止上报的数据源。
+  prompt: 某台主机的 CPU 序列连续几分钟没有上报，其他主机仍正常。阈值为 value > 90%。应怎样处理？
+  options:
+  - id: delete_series
+    text: 无限期沿用最后一次观测值，当作当前值继续评估
+  - id: no_data_state
+    text: 单独定义无数据时的告警行为，不推断健康
+  - id: low_cpu
+    text: 把缺失样本转换成 0%，报告 CPU 正常
+  - id: always_fire
+    text: 把每次缺失都当成 100%，立即触发所有告警
+  answer: no_data_state
+  explanation: 没有遥测数据可能是采集或网络出了问题。Grafana 的 No Data 设置针对整个查询无结果。当其他主机仍有数据时，需另查各主机距最新样本的时间。沿用旧值会掩盖失联，填 0% 或 100% 都是臆测。
+- id: provision_rule_with_uid
+  type: single_choice
+  objective: 将告警规则保存为代码并发送给 Grafana。
+  prompt: '团队将 Failed orders 规则保存为带固定 uid 的 JSON，用 PUT /api/v1/provisioning/folder/{folder uid}/rule-groups/orders 提交到新 Grafana，收到 500: could not find alert rule。应怎样修复？'
+  options:
+  - id: post_first
+    text: 先用 POST /api/v1/provisioning/alert-rules 创建规则，规则组的 PUT 只能更新已有规则
+  - id: disable_provenance
+    text: '添加 X-Disable-Provenance: true 请求头，使规则组的 PUT 自动创建缺失规则'
+  - id: export_first
+    text: 在旧 Grafana 用导出 API 导出该规则，即可在新实例上登记它的 uid
+  - id: sign_in_first
+    text: 先以 admin 登录一次新 Grafana 的网页，为该用户启用配置 API
+  answer: post_first
+  explanation: 规则组的 PUT 可设置评估间隔和更新已知 uid 的规则。新 uid 要先 POST 创建，实验中的 lab.provision_alert_rule_group 正是这样做的。该请求头只影响网页编辑，导出不会跨实例注册规则，API 每次请求单独认证。
+passing_score_percent: 80

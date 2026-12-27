@@ -1,0 +1,94 @@
+title: 测验 7　在 Apache Doris 中更新与删除数据
+description: 通过六道单选题检验本模块的学习成果。根据业务需要选择整行写入或更新、部分列更新、删除或 MERGE INTO。
+questions:
+- id: merge_staged_changes
+  type: single_choice
+  objective: 根据变更形式和字段维护权选择整行 upsert、部分列更新、`UPDATE` 或 `MERGE INTO`。
+  prompt: 暂存表每个 order_id 一行，change_type 为 UPSERT 或 DELETE。唯一键目标表中已有的订单需按类型更新或删除，未匹配的 UPSERT 需插入。哪条语句能一次完成？
+  options:
+  - id: merge_into
+    text: 用 MERGE INTO 按类型设置 WHEN MATCHED 和 WHEN NOT MATCHED
+  - id: sql_update
+    text: 用 UPDATE 加 WHERE 选出暂存表中出现的所有订单 ID
+  - id: insert_rows
+    text: 普通 INSERT 写入暂存行，自动删除标为 DELETE 的订单
+  - id: partial_update
+    text: 只对每个订单的 change_type 列做部分列更新
+  answer: merge_into
+  explanation: MERGE INTO 按匹配情况选择不同操作。UPDATE 只能修改已有行，普通 INSERT 不会执行删除，修改类型列也只是保存标记。先确认源表键唯一，多条源记录对应同一目标行时结果未定义。
+- id: sequence_order
+  type: single_choice
+  objective: 用 Sequence 列按源端版本确定最终状态，避免乱序到达的影响。
+  prompt: 唯一键表 package_status 以 package_id 为键，指定 source_version 为 Sequence 列。包裹 41 依次收到版本 8 的 in_transit、版本 10 的 delivered、迟到的版本 9 的 in_transit。查询结果是什么？
+  options:
+  - id: last_arrival_wins
+    text: 一行，版本 9 的 in_transit，最后到达优先
+  - id: three_rows
+    text: 三行，分别对应三次收到的完整状态记录
+  - id: first_record_wins
+    text: 一行，版本 8 的 in_transit，最先写入优先
+  - id: highest_sequence_wins
+    text: 一行，取版本最大的 10，状态为 delivered
+  answer: highest_sequence_wins
+  explanation: Sequence 按源版本比较同一键的状态，迟来的版本 9 无法覆盖版本 10。唯一键表只展示当前行。必须用 function_column.sequence_col 声明，仅给列起版本名不会生效。
+- id: omitted_columns
+  type: single_choice
+  objective: 预测整行写入与部分列写入如何处理省略列，区分省略和显式 `NULL`。
+  prompt: 唯一键表的两份副本中 balance 均为 75.00，note 为 verified。balance 默认 0.00，note 可空且无默认值。两边都只传键和 status，一边做整行 upsert，一边做部分列更新。结果如何？
+  options:
+  - id: both_retain
+    text: 两边都保留 75.00 和 verified，因为没有传这两列
+  - id: both_use_defaults
+    text: 两边都改为 0.00 和 NULL，因为省略了这两列
+  - id: full_row_defaults_partial_retains
+    text: 整行写入得到 0.00 和 NULL，部分更新保留 75.00 和 verified
+  - id: full_row_retains_partial_defaults
+    text: 整行写入保留 75.00 和 verified，部分更新得到 0.00 和 NULL
+  answer: full_row_defaults_partial_retains
+  explanation: 整行替换会给省略列填默认值或 NULL。部分更新已有行时保留未传的列。显式传入 NULL 与省略不同，写入新键也需另定规则，因为没有旧值可沿用。
+- id: identify_deleted_rows
+  type: single_choice
+  objective: 按删除目标的标识方式选择谓词 `DELETE` 或删除标记。
+  prompt: CDC 批次发来了唯一键表中已删除客户的键，维护任务还要清理 category 为 test 的记录。分别应怎样做？
+  options:
+  - id: delete_sign_and_predicate
+    text: 按 CDC 键导入删除标记，按 category 条件执行 DELETE
+  - id: truncate_both
+    text: 两者都用 TRUNCATE PARTITION，直接清空对应分区
+  - id: partial_update_null
+    text: 部分更新把 CDC 键设为 NULL，测试行用 UPDATE 修改
+  - id: upsert_and_overwrite
+    text: 普通 upsert 写入 CDC 键，再用测试行做 INSERT OVERWRITE
+  answer: delete_sign_and_predicate
+  explanation: 键随数据到达时可以导入 __DORIS_DELETE_SIGN__ = 1。已知筛选条件时用 DELETE。写空值或更新状态不会删除行，用测试行覆盖反会保留它们，清空分区则会影响整个分区。
+- id: replace_partition
+  type: single_choice
+  objective: 选择 `TRUNCATE` 或 `INSERT OVERWRITE` 清空或替换完整分区。
+  prompt: 要用完整的修正数据重建某一天的分区。切换前读者必须一直能看到旧数据，中间不能出现空档。应如何操作？
+  options:
+  - id: truncate_then_insert
+    text: 先 TRUNCATE 分区，再用另一条 INSERT INTO 写入
+  - id: insert_into
+    text: 向现有分区执行 INSERT INTO，让相同值自动替换旧行
+  - id: delete_then_load
+    text: 先 DELETE 当天全部旧行，再单独导入修正后的数据
+  - id: insert_overwrite
+    text: 只对该分区执行 INSERT OVERWRITE，写入完整修正数据
+  answer: insert_overwrite
+  explanation: INSERT OVERWRITE 先生成新内容，再原子切换分区。先清后写会出现空档，明细表的普通 INSERT 只追加。实验展示切换前后的内容，原子性由该操作的定义保证。
+- id: visibility_and_cleanup
+  type: single_choice
+  objective: 区分变更发布后查询可见的内容与后续 Compaction 清理的物理数据。
+  prompt: 写时合并的唯一键表已发布一次删除。新 SELECT 查不到该键，但磁盘占用未下降。怎样解释？
+  options:
+  - id: deletion_failed
+    text: 删除失败，释放空间之前被删行一直可见
+  - id: visible_now_cleanup_later
+    text: 删除已生效，后台 Compaction 可稍后回收空间
+  - id: query_compacted
+    text: SELECT 执行了 Compaction 来隐藏行，随后就会释放空间
+  - id: same_object
+    text: 删除标记列和删除位图是同一对象，所以空间不会减少
+  answer: visible_now_cleanup_later
+  explanation: 删除发布后新查询就会排除该键，旧数据可保留到后台合并重写 Rowset 时。查询不负责执行合并，输入中的删除标记与写时合并内部的删除位图也不同。
+passing_score_percent: 80

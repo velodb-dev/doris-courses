@@ -1,0 +1,94 @@
+title: 测验 14　资源隔离与查询保护
+description: 通过六道单选题检验本模块的学习成果。用 Workload Group 隔离资源，限制高开销查询。
+questions:
+- id: routing_order
+  type: single_choice
+  objective: 说明 Doris 为查询选择 Workload Group 的优先顺序。
+  prompt: 某账号默认使用 course_dashboard_l3，有权使用两个课程组。会话执行 SET workload_group = 'course_adhoc_l3' 后提交无提示的查询，在哪个组执行？
+  options:
+  - id: session_group
+    text: course_adhoc_l3，会话设置优先于账号默认值
+  - id: account_default
+    text: course_dashboard_l3，账号默认值优先于会话设置
+  - id: normal_fallback
+    text: normal，账号和会话设置冲突时自动回退
+  - id: free_slot
+    text: 查询到达 FE 时，哪个组有空位就用哪个组
+  answer: session_group
+  explanation: 优先级依次为查询提示、非空会话设置、账号默认组、normal。该账号有权使用会话指定的组。资源余量决定选中组内如何处理查询，不决定选哪个组。
+- id: no_queue
+  type: single_choice
+  objective: 根据 max_concurrency、max_queue_size 和 queue_timeout 判断查询会运行、等待还是被拒绝。
+  prompt: 某组设置 max_concurrency 为 2，max_queue_size 为 0。同一个 FE 已有两条耗时一分钟的查询在运行，第三条也到达这个 FE。结果怎样？
+  options:
+  - id: rejected
+    text: 立即拒绝，提示 query waiting queue is full
+  - id: waits
+    text: 等待两条运行中的查询之一完成
+  - id: moves_normal
+    text: 转入仍有空位的 normal 组
+  - id: times_out
+    text: 等待达到组的 queue_timeout 后才失败
+  answer: rejected
+  explanation: 该 FE 的两个并发槽都被占用，队列长度为零，没有等待位置，因此立刻拒绝。不会自动换组，也无需等待超时。
+- id: cpu_cgroup
+  type: single_choice
+  objective: 说明内存和 CPU 限制的生效范围及 CPU 限制的前提。
+  prompt: BE 未配置 doris_cgroup_cpu_path。临时查询组设置 max_cpu_percent 为 10，max_memory_percent 为 30，单独运行时却占满 CPU。为什么？
+  options:
+  - id: no_cgroup
+    text: 缺少 CPU cgroup，CPU 限制未执行，内存限制仍有效
+  - id: needs_restart
+    text: 调整组的 CPU 上限后必须重启 FE 才生效
+  - id: waiting_only
+    text: max_cpu_percent 只限制等待中的查询，不约束已运行的查询
+  - id: cluster_share
+    text: CPU 上限按整个集群计算，所以单组可以占满一个 BE
+  answer: no_cgroup
+  explanation: CPU 限制依赖各 BE 的 CPU cgroup，重启 FE 无法补上配置。内存则由 Doris 在每个 BE 上独立计量。队列属性控制等待，CPU 上限约束运行中的查询，启用后空闲时也有效。
+- id: route_and_bypass
+  type: single_choice
+  objective: 用 USAGE_PRIV 和 default_workload_group 路由账户，说明为何不能依赖 bypass_workload_group 实现隔离。
+  prompt: 分析师只能使用临时查询组，默认组也是它。并发槽和队列都满了，分析师设置 bypass_workload_group = true。下一条查询会怎样？
+  options:
+  - id: skips_queue
+    text: 跳过 FE 队列，组和 BE 内存限制不变
+  - id: admin_only
+    text: SET 失败，只有管理员能修改该会话变量
+  - id: moves_normal
+    text: 自动转入 normal，临时查询组的限制全部解除
+  - id: any_group
+    text: 也跳过使用权限检查，从而可以选择仪表板组
+  answer: skips_queue
+  explanation: 普通用户可在会话中设置该变量，它仅绕过 FE 排队，不改变组、USAGE_PRIV 检查或 BE 的内存限制。选择无权使用的组仍会失败，因此排队不能充当强制访问控制。
+- id: block_before_run
+  type: single_choice
+  objective: 按生效阶段和范围区分 query_timeout、Workload Policy 与 SQL Block Rule。
+  prompt: 分析师扫描超过两个分区的查询必须在执行前被拒绝，且本人不能解除限制。该用什么机制？
+  options:
+  - id: block_rule
+    text: 管理员为账号绑定限制扫描分区数的 SQL Block Rule
+  - id: session_timeout
+    text: 每次扫描前在分析师会话中执行 SET query_timeout = 60
+  - id: workload_policy
+    text: 用 Workload Policy 在查询运行 60000 ms 后取消
+  - id: concurrency_one
+    text: 将所在组的 max_concurrency 设为 1，每次只允许一个扫描
+  answer: block_rule
+  explanation: 扫描拦截规则在执行前检查计划，绑定账号的属性由管理员控制。会话超时可被用户修改，超时和负载策略都在执行期间起作用。并发数只限制同时运行的查询数。
+- id: rollback_order
+  type: single_choice
+  objective: 编写涵盖分组、路由、防护、观测与依赖顺序回滚的资源操作手册。
+  prompt: 要下线临时查询组。两个账号以它为默认组，一条 Workload Policy 引用它，一个专用角色持有它的 USAGE_PRIV。按什么顺序清理？
+  options:
+  - id: dependency_order
+    text: 先清策略和默认值，再撤权、删角色，最后删组，逐项核查
+  - id: group_first
+    text: 先删组，让 Doris 自动清除账号默认值、策略和所有相关权限
+  - id: defaults_only
+    text: 只需解除两个账号的默认组，没人使用后策略和授权就没有影响
+  - id: keep_grant
+    text: 删除策略和组，保留角色授权，方便以后建立同名组
+  answer: dependency_order
+  explanation: 策略和账号默认值仍引用该组时，Doris 会拒绝删组。删组也不会自动清理使用授权，遗留权限可能在重建同名组时重新生效。应先解除依赖和授权，每步用相应 SHOW 语句验证。
+passing_score_percent: 80

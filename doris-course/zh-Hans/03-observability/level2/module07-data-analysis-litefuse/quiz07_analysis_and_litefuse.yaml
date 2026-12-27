@@ -1,0 +1,94 @@
+title: 测验 7　链路分析与 Litefuse
+description: 通过六道单选题检验本模块的学习成果。分析跨服务调用和延迟，在 Litefuse 中追踪大模型请求。
+questions:
+- id: break_down_by_operation
+  type: single_choice
+  objective: 从服务端 Span 计算每个操作的失败率和延迟。
+  prompt: 支付故障发生后，frontend-proxy 的 ingress 共 75,022 次请求，失败 30 次，显示失败率 0.0%。checkout 的 PlaceOrder 共 57 次，失败 31 次。应怎样判断？
+  options:
+  - id: per_operation
+    text: 按操作分别看失败率，网关总体比例掩盖了约一半订单失败的事实
+  - id: store_healthy
+    text: 网关几乎没有失败，它能看到全部请求，所以商城整体正常
+  - id: checkout_cause
+    text: checkout 的失败率最高，足以证明它是故障源
+  - id: loaded_twice
+    text: 统计数不同，说明某个服务的 Span 被重复导入 Doris
+  answer: per_operation
+  explanation: 网关计入商城各种请求，单项故障被大分母稀释。PlaceOrder 和支付 Charge 都约有一半失败。高失败率显示受影响的位置，根因还要沿调用链判断。请求范围不同也会导致计数不同。
+- id: read_p99
+  type: single_choice
+  objective: 结合样本量正确解读延迟分位数。
+  prompt: 某操作有 75,000 次请求，P50 为 2 ms，P99 为 3,000 ms。能说明什么？
+  options:
+  - id: tail_one_percent
+    text: 约 1% 耗时至少 3 秒，一半不超过 2 ms
+  - id: all_slow
+    text: 每次请求都耗时约 3 秒，所以所有用户都等了这么久
+  - id: average_between
+    text: 请求平均耗时为 1.5 秒，等于 P50 和 P99 的中间值
+  - id: users_affected
+    text: 恰好 750 位用户等了 3 秒，因为 P99 统计最慢的用户
+  answer: tail_one_percent
+  explanation: P99 表示约 99% 的请求耗时不超过该值。分位数刻画请求分布，不能推算均值或独立用户数。还要检查慢请求的类型，例如 flagd 的长连接可能持续数分钟，抬高网关 P99。
+- id: find_failure_start
+  type: single_choice
+  objective: 用 SQL 从多条链路中找出每次故障的起源服务。
+  prompt: 失败订单中 payment、checkout、frontend 和 frontend-proxy 的服务端 Span 都报错。代理调用前端、前端调用结账、结账调用支付也都失败，只有 payment 没有失败的下游调用。故障起点在哪里？
+  options:
+  - id: no_failed_call
+    text: payment，自身报错且没有失败的下游调用
+  - id: first_ended
+    text: 最早结束的错误 Span，无论来自哪个服务
+  - id: most_errors
+    text: frontend，因为每单记录的错误 Span 数量最多
+  - id: no_error_child
+    text: 所有直接子 Span 都没错误的报错节点，包括前端的 POST
+  answer: no_failed_call
+  explanation: 用 NOT EXISTS 排除有失败下游调用的服务，只剩 payment。其他服务在传播下游错误。时钟和 SDK 存在微小差异，结束时间与错误数量都不足以判定根因。中间还可能夹着未标错的 Span，只查直接子节点会误判。
+- id: rolling_share
+  type: single_choice
+  objective: 用窗口函数根据相关行计算每一行的结果。
+  prompt: 把订单按时间排序，想为每一单计算它与之前九单的失败比例，failed 用 0 和 1 表示。该用哪个表达式？
+  options:
+  - id: avg_over_frame
+    text: AVG(failed) OVER (ORDER BY timestamp ROWS BETWEEN 9 PRECEDING AND CURRENT ROW)
+  - id: group_by_ten
+    text: 用 AVG(failed) 配合 GROUP BY FLOOR(order_number / 10)，每十单输出一行
+  - id: partition_by_trace
+    text: AVG(failed) OVER (PARTITION BY trace_id ORDER BY timestamp)，逐单计算
+  - id: limit_ten
+    text: 对 ORDER BY timestamp DESC LIMIT 10 得到的行计算 AVG(failed)
+  answer: avg_over_frame
+  explanation: 窗口函数保留每一行，ROWS 将范围限定在当前行及前九行。分组会把十单合成一行，按链路分区会让每单单独开窗，LIMIT 则只能给出最后十单的一个比例。
+- id: llm_trace_contents
+  type: single_choice
+  objective: 说明大模型应用链路相对服务 Span 还记录了哪些信息。
+  prompt: 商城另有 AI 助手，DOG 已采集相关服务的日志、指标和 Span。对助手的每次请求，Litefuse 能额外记录哪些 otel_traces 没有的信息？
+  options:
+  - id: prompts_and_tokens
+    text: 提示词、回答、模型、Token 用量、费用和调用步骤
+  - id: host_load
+    text: 主机在模型生成回答期间所消耗的 CPU 和内存
+  - id: error_logs
+    text: 助手各个服务写入的错误日志和对应严重性等级
+  - id: service_calls
+    text: 类似 otel_traces_graph 的服务间每分钟调用次数
+  answer: prompts_and_tokens
+  explanation: 大模型链路把文档检索等步骤记为 observation，把模型生成记为 generation，包含输入、输出、模型、参数、Token 和费用。服务 Span 侧重调用、耗时和状态。主机指标、日志和服务间调用仍由 DOG 采集。
+- id: locate_litefuse_traces
+  type: single_choice
+  objective: 在 Doris 中定位大模型应用的链路并用 SQL 查询。
+  prompt: 应用用 Langfuse SDK 配置公钥、密钥和 Litefuse 地址，发送链路到项目 llm_app。用 SQL 到哪里查询模型调用？
+  options:
+  - id: otel_traces
+    text: otel.otel_traces，因为所有进入 Doris 的 Span 都经过 DOG Collector
+  - id: spans_table
+    text: litefuse.spans_llm_app，项目的观测记录表
+  - id: postgres
+    text: 在 Doris 中查不到，链路与用户及 API 密钥一起保存在 PostgreSQL
+  - id: object_storage
+    text: 只能查对象存储桶，Doris 每次查询都要重新读取其中的 JSON 文件
+  answer: spans_table
+  explanation: SDK 向 Litefuse API 发送 OpenTelemetry Span。API 将批次存入对象存储并排队，worker 通过 Stream Load 把观测写入 spans_llm_app，链路写入 traces_scalar_llm_app。PostgreSQL 保存用户、项目和密钥，数据不经过 DOG Collector。
+passing_score_percent: 80

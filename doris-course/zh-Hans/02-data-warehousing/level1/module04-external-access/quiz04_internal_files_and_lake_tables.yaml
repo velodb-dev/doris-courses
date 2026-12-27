@@ -1,0 +1,94 @@
+title: 测验 4　查询外部数据与关联湖表
+description: 通过六道单选题检验本模块的学习成果。直接查询外部文件，关联湖表和内表，判断何时需要导入数据。
+questions:
+- id: files_tables_catalogs
+  type: single_choice
+  objective: 区分 Doris 内表、Parquet 文件、Iceberg 表和外部 Catalog。
+  prompt: 同事看到对象存储中有 Parquet 文件，认为它们已经组成 Iceberg 表，建好 External Catalog 后就会存入 Doris。哪项解释正确？
+  options:
+  - id: format_table_entry
+    text: Parquet 是文件格式，Iceberg 增加表元数据，Catalog 提供访问入口
+  - id: parquet_is_iceberg
+    text: 任何 Parquet 目录都是 Iceberg 表，建 Catalog 会把它复制到 Doris
+  - id: catalog_converts_files
+    text: 创建 Catalog 会把文件转成 Iceberg 表，随后由 Doris 自行保存
+  - id: internal_after_query
+    text: 文件已经组成表，首次通过 Catalog 查询后它就会成为内表
+  answer: format_table_entry
+  explanation: Iceberg 用元数据和快照描述表由哪些文件组成，仅有列式文件还不够。外部 Catalog 读取已有元数据。要让数据驻留在 Doris 内表中还需导入。
+- id: catalog_database_table
+  type: single_choice
+  objective: 通过 Catalog 找到湖表并用 catalog.database.table 引用。
+  prompt: 外部 Catalog lake_prod 和 lake_test 均有 reporting.orders。当前 Catalog 是 internal。怎样明确访问生产表？
+  options:
+  - id: three_part_name
+    text: 使用三段式表名 lake_prod.reporting.orders
+  - id: two_part_name
+    text: 写 reporting.orders，让 Doris 搜索全部 Catalog
+  - id: file_path_name
+    text: 使用数据文件位置 s3://warehouse/reporting/orders
+  - id: internal_name
+    text: 写 internal.reporting.orders，跟随当前会话设置
+  answer: three_part_name
+  explanation: 三段式名称依次指定 Catalog、数据库和表。两段式只在当前 Catalog 中解析，此处会访问内表。直接查询文件会绕过湖表元数据。
+- id: snapshots_and_files
+  type: single_choice
+  objective: 查看 Iceberg 快照与文件，判断查询会读取哪些文件。
+  prompt: Iceberg 表的 $snapshots 先有一次追加，后有一次覆盖全部行的操作，$files 只列出一个数据文件。通过 Catalog 正常查询该表会读取什么？
+  options:
+  - id: current_snapshot_files
+    text: 当前快照中 $files 列出的文件
+  - id: every_file_ever
+    text: 两个快照历史上引用过的所有数据文件
+  - id: first_snapshot
+    text: 创建表时第一个快照中列出的全部文件
+  - id: whole_directory
+    text: 对象存储中该表目录下的新旧文件
+  answer: current_snapshot_files
+  explanation: Iceberg 根据当前快照确定有效文件。旧快照的文件在清理前可能仍在目录里，但全量覆盖后已不属于当前表内容。
+- id: query_in_place_or_load
+  type: single_choice
+  objective: 选择直接查询外部数据或导入内表。
+  prompt: 历史订单保存在数据湖中。分析师先做一次探索，之后日常报表每天会多次读取相同历史。怎样安排比较合适？
+  options:
+  - id: explore_then_load
+    text: 先用 Catalog 探索，再导入报表数据并安排刷新
+  - id: always_load_first
+    text: 先把全部历史导入 Doris，因为湖表无法参与连接查询
+  - id: never_load
+    text: 两个阶段都直接查湖，因为一旦导入内表也会自动跟踪湖中变化
+  - id: load_then_stop_lake
+    text: 导入一次后删除湖表，因为将来所有变化都会保存在 Doris
+  answer: explore_then_load
+  explanation: 直接查湖无需复制，也能与内表连接。高频报表可受益于内表，但单次导入只复制当时的数据，需另外安排刷新。其他系统还可能继续向湖中写入。
+- id: s3_function_and_load
+  type: single_choice
+  objective: 用 S3 表值函数读取对象存储文件，用 INSERT INTO SELECT 导入数据。
+  prompt: 对象存储有上月订单的三个 Parquet 文件，今后不再新增。想先用 SQL 查看，再把数据保存在 Doris。应怎么做？
+  options:
+  - id: s3_select_then_insert
+    text: 先用 S3 表值函数查询，再用 INSERT INTO ... SELECT 写入内表
+  - id: iceberg_catalog_over_files
+    text: 在桶上建 Iceberg Catalog，因为任意 Parquet 文件集都是 Iceberg 表
+  - id: routine_load_bucket
+    text: 针对该存储桶创建 Routine Load 作业，持续轮询这三个文件
+  - id: select_stores_rows
+    text: 只需 SELECT 查询 S3 表值函数，Doris 会自动保留读到的行
+  answer: s3_select_then_insert
+  explanation: S3 表值函数读取指定文件，SELECT 仅返回行，INSERT 才会持久保存。文件缺少 Iceberg 元数据，Routine Load 适合 Kafka 等消息流。
+- id: join_fanout_and_missing
+  type: single_choice
+  objective: 比较连接前后的结果，找出重复或缺失的维度记录。
+  prompt: 湖中 100 笔订单与客户表 LEFT JOIN 后得到 103 行，总金额也上升。下一步应做什么？
+  options:
+  - id: check_join_key_matches
+    text: 查找同一客户键对应多行的情况，核对哪些订单被放大
+  - id: switch_to_inner_join
+    text: 改用 INNER JOIN，确保每笔订单只留一行且总金额不变
+  - id: drop_customers_and_reload
+    text: 删除全部湖中订单后重新导入，多出的行来自湖表
+  - id: accept_new_total
+    text: 接受更高总额，左连接保留每笔订单所以绝不会多算
+  answer: check_join_key_matches
+  explanation: 订单匹配了多行客户记录就会重复计入金额。左连接保留所有订单却不限制匹配次数，内连接也会放大匹配行，还会丢掉未匹配的订单。
+passing_score_percent: 80

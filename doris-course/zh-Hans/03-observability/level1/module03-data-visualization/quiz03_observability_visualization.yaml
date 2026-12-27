@@ -1,0 +1,94 @@
+title: 测验 3　可观测性数据可视化
+description: 通过六道单选题检验本模块的学习成果。在 Grafana 中定位失败订单，沿调用链找出故障服务并绘制指标图。
+questions:
+- id: search_failed_checkouts
+  type: single_choice
+  objective: 用 Lucene 和 SQL 条件在 Doris App 的 Discover 页面搜索日志。
+  prompt: 压测程序发送 POST /api/checkout，商城页面发送 POST /api/checkout?currencyCode=USD。哪条 Discover 查询只找出这两类请求中 HTTP 状态为 500 的记录？
+  options:
+  - id: two_phrases
+    text: body:"POST /api/checkout" AND body:"HTTP/1.1 500"
+  - id: one_phrase
+    text: body:"POST /api/checkout HTTP/1.1 500"
+  - id: either_phrase
+    text: body:"POST /api/checkout" OR body:"HTTP/1.1 500"
+  - id: severity
+    text: severity_number:>=17 AND body:checkout
+  answer: two_phrases
+  explanation: 引号内的词必须连续且有序。两个短语用 AND 相连，能容纳中间的查询参数。一个长短语会漏掉商城请求，OR 还会匹配其他 500 和成功结账。访问日志没有严重性等级。
+- id: explain_quiet_error_search
+  type: single_choice
+  objective: 解释为什么按严重级别检索会漏掉未记作错误的故障。
+  prompt: 故障期间对最近一小时搜索 severity_number:>=17，只找到少量 Doris FE 错误，没有支付错误。怎样解释？
+  options:
+  - id: not_logged_as_errors
+    text: 故障服务没发送日志，记录失败的访问日志也没有严重性等级
+  - id: no_failures
+    text: 这一小时没有订单失败，因为每次失败都会产生 ERROR 日志
+  - id: hidden_from_visitors
+    text: 没有登录 Grafana，所以 Discover 隐藏了演示服务的错误日志
+  - id: other_scale
+    text: 演示服务使用另一套等级，其中 severity_number 为 17 表示 INFO
+  answer: not_logged_as_errors
+  explanation: payment 和 checkout 不向采集器发日志。代理用 HTTP 500 记录结账失败，severity_number 却为 0。OpenTelemetry 统一把 17 至 20 归为 ERROR。检索不到高等级日志不能排除故障。
+- id: fix_empty_time_range
+  type: single_choice
+  objective: 设置与 Doris 存储时间一致的查询范围。
+  prompt: 电脑时区为 UTC+8，Discover 选 Last 15 minutes 没有结果，但 SQL 查到一分钟前的数据。原因和解决办法是什么？
+  options:
+  - id: absolute_utc_range
+    text: 时区不一致，改用 UTC 绝对时间范围
+  - id: rows_delayed
+    text: Doris 导入 15 分钟后才能全文搜索，再等待一段时间
+  - id: cached_result
+    text: Grafana 缓存了该范围的空结果，应重启 Grafana 容器
+  - id: rows_deleted
+    text: SQL 查询后数据已被删除，应重新导入遥测数据
+  answer: absolute_utc_range
+  explanation: 课程中的 Doris App 把相对范围转成本地时间，再与库里的 UTC 时间比较。在 UTC+8 下会查到未来八小时附近。用 UTC 绝对范围即可定位。数据写入几秒后便可搜索，问题与缓存无关。
+- id: find_error_origin
+  type: single_choice
+  objective: 从日志沿链路找到最先发生错误的 Span。
+  prompt: 失败结账的瀑布图上，load-generator POST、frontend-proxy ingress、frontend POST、checkout PlaceOrder、checkout 调用 payment、payment 的服务端 Charge 都报错。Charge 的子 Span charge 未报错。故障最先出现在哪里？
+  options:
+  - id: payment_charge
+    text: payment 的服务端 Charge，它是最深的错误 Span
+  - id: root_span
+    text: 根 Span load-generator POST，所有错误都从根开始
+  - id: place_order
+    text: checkout 的 PlaceOrder，因为它的子 Span 最多
+  - id: charge_child
+    text: 小写的 charge，因为它是 payment 记录的最后一个 Span
+  answer: payment_charge
+  explanation: 错误从被调用方逐层返回给调用方。服务端 Charge 自身报错而子 Span 正常，其属性中有具体错误信息。根只表示请求起点，子调用数量或记录顺序都不能确定故障源。
+- id: measure_host_cpu
+  type: single_choice
+  objective: 根据各核心在不同状态的采样值计算主机 CPU 使用率。
+  prompt: system.cpu.utilization 每行是一个 CPU 核心处于某种状态的时间占比，取值为 0 到 1。如何计算最近一分钟的主机繁忙百分比？
+  options:
+  - id: one_minus_idle
+    text: 100 × (1 − 各核平均空闲占比)
+  - id: average_all_rows
+    text: 100 × 所有状态、所有样本的平均值
+  - id: largest_value
+    text: 100 × 最近一分钟内所有样本中的最大值
+  - id: share_above_0_9
+    text: 大于 0.9 的样本数占全部样本数的百分比
+  answer: one_minus_idle
+  explanation: 同一核心各状态占比之和为 1。用 1 减空闲占比，再对核心和采样时间求平均即可。混合所有状态求平均会得到固定比例。最大值和超过 0.9 的样本往往来自空闲核心的 idle 状态。
+- id: use_time_macros
+  type: single_choice
+  objective: 用 SQL 和 Grafana 时间宏制作仪表板面板。
+  prompt: 面板 Format 为 Time series，SQL 使用 $__timeFilter(timestamp) 和 $__timeGroupAlias(timestamp, 1m)。两个宏的作用是什么？
+  options:
+  - id: follow_time_range
+    text: 按仪表板时间范围筛选，再按分钟分组
+  - id: convert_to_local
+    text: 在查询前把库中时间戳转换成电脑本地时间
+  - id: last_minute_only
+    text: 只保留时间范围中的最后一分钟，丢弃此前记录
+  - id: lucene_search
+    text: 让面板像 Discover 一样对时间戳列做 Lucene 搜索
+  answer: follow_time_range
+  explanation: Grafana 把前者替换为时间范围条件，把后者替换为每行所在分钟的起始时间并命名为 time。存储仍用 UTC，显示时才转换。SQL 宏覆盖范围内每一分钟。
+passing_score_percent: 80

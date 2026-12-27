@@ -11,10 +11,27 @@ password-change prompt. If the organizer requires another authentication step,
 follow the displayed instructions. You do not need AWS credentials or a local
 Docker installation to use this environment.
 
-Check the displayed workshop and learner ID before opening tools. Two courses
-can appear in the shared activity list. Each course has its own login and its
-own machine; opening the same learner name in another activity does not merge
-accounts, sessions or data. Keep each course in its own tabs.
+Check the workshop and learner ID before opening tools. A combined workshop
+uses one login for all three courses. Separate activities have their own
+accounts, sessions and data.
+
+## Switch courses on a shared learner machine
+
+1. Open **Courses & Labs**. Under **Lab environments**, choose **Start** next
+   to the course. Wait for **Running**. First use can take several minutes
+   while the machine downloads images. You can read any lesson while waiting.
+2. Open a Lab or Quiz for that course. Run the setup cells in the Notebook
+   to connect and start any extra services it needs.
+3. Save your Notebooks, then choose **Stop** on the course outline. This ends
+   the course's kernels and stops its Docker containers. Python variables and
+   running jobs are lost. Saved Notebooks, progress and database volumes stay
+   on the machine until it is replaced or retired.
+4. Wait for **Stopped**, then start another course. To resume a previous Lab,
+   open it again and rerun the connection and service setup cells.
+
+If you see **Needs attention**, use **Stop** to clear the unfinished operation.
+Contact the organizer if it persists. Stopping a course keeps the EC2 running
+and billable. The organizer retires the machine at the end of the workshop.
 
 ## Read, run and save your work
 

@@ -139,6 +139,7 @@
     }
     return node.id;
   };
+  const panel = document.getElementById('environments');
   const label = main.querySelector('h1').textContent;
   const shell = document.createElement('div'); shell.className = 'course-navigation-layout';
   const sidebar = document.createElement('nav'); sidebar.className = 'course-sidebar';
@@ -240,7 +241,7 @@
     courses.forEach((course, i) => { if (course.getBoundingClientRect().top <= boundary) index = i; });
     // Visiting the header to change language must not reset a selected course.
     if (index >= 0) current(index);
-    else if (active < 0) current(0);
+    else if (active < 0 && !panel) current(0);
   };
   window.addEventListener('scroll', () => {
     if (!pending) { pending = true; requestAnimationFrame(track); }
@@ -251,4 +252,27 @@
     // Wait for the layout font before restoring a deep link on reload/switch.
     Promise.resolve(document.fonts ? document.fonts.ready : null).then(() => jump(initial, false));
   } else track();
+})();
+
+// Refresh the server-rendered controls after a background transition or a change in another tab.
+(() => {
+  const panel = document.querySelector('#environments[data-status-url]');
+  if (!panel) return;
+  const busy = panel.querySelector('[data-phase="starting"], [data-phase="stopping"]');
+  let pending = false;
+  const check = async () => {
+    if (document.hidden || pending) return;
+    pending = true;
+    try {
+      const response = await fetch(panel.dataset.statusUrl, {cache: 'no-store', redirect: 'error'});
+      if (response.ok && (await response.json()).revision !== panel.dataset.revision) location.reload();
+    } catch {
+      // A stale control is safe: every submitted form carries the displayed revision.
+    } finally {
+      pending = false;
+    }
+  };
+  setInterval(check, busy ? 2000 : 15000);
+  window.addEventListener('pageshow', check);
+  document.addEventListener('visibilitychange', check);
 })();

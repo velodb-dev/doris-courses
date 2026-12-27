@@ -91,6 +91,11 @@ def main(argv=None):
         raise ValueError('runtime: unsupported version or undeclared capability')
     config = make_config(plan, args.workspace, args.runtime_dir, args.kernel_dir, args.port,
                          base_url=args.base_url, certfile=args.certfile, keyfile=args.keyfile)
+    environments = None
+    if plan.get('exclusive_environments'):
+        from environments import Environments, manager_class
+        environments = Environments(plan, args.source)
+        config.ServerApp.kernel_manager_class = manager_class(environments)
     # LabApp.launch_instance drops its kwargs when creating ServerApp. Pass
     # configuration through initialize_server instead, before any startup.
     server = LabApp.initialize_server(argv=[], config=config)
@@ -116,7 +121,11 @@ def main(argv=None):
         atomic_json(private_plan, content.enrich(), 0o600)
         os.environ.update(DORIS_WORKSHOP_PROGRESS_PLAN=str(private_plan.resolve()),
                           DORIS_WORKSHOP_PROGRESS_SOURCE=str(args.content_root.resolve()))
-    register(server, plan, args.source, progress_db=progress_db,
+    if environments:
+        from tornado.ioloop import IOLoop
+        environments.kernels = server.kernel_manager
+        IOLoop.current().run_sync(environments.recover)
+    register(server, plan, args.source, progress_db=progress_db, environments=environments,
              **({'installed_ui': content.ui(), 'content_adapter': content} if content else {}))
     server.start()
 

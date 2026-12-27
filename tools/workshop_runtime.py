@@ -119,6 +119,11 @@ def create_bundle(config_path, output, *, repo=config_tool.REPO, content_package
                 config_tool.git(repo, "ls-tree", "-r", "--name-only", config["course_ref"]).splitlines(),
         }
         payload = list(PAYLOAD) + ['source.tar']
+        if {c['kernel'] for c in courses} == {'doris-rta', 'doris-dw', 'doris-obs'}:
+            plan['exclusive_environments'] = True
+            for name in ('environments.py', 'course_guard.py', 'install_guard.sh'):
+                shutil.copyfile(RUNTIME / name, temporary / name)
+                payload.append(name)
         if content is not None:
             shutil.copyfile(Path(content_package) / 'teaching.tar.gz', temporary / 'teaching.tar.gz')
             if content['abi'] == workshop_content.consumer.FILES_ABI:

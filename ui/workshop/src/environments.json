@@ -1,0 +1,30 @@
+{
+  "en": {
+    "choose": "Choose environment",
+    "conflict": "The environment changed in another tab. Check the current status and try again.",
+    "failed": "Needs attention",
+    "hint": "Run one course at a time. Save your notebooks before stopping. Stopping closes kernels and containers but keeps your files and database volumes. Restart extra services from their labs.",
+    "recover": "The change could not finish. Stop the selected environment to release its resources, then try again. If this continues, contact your organizer.",
+    "running": "Running",
+    "start": "Start",
+    "starting": "Starting…",
+    "stop": "Stop",
+    "stopped": "Stopped",
+    "stopping": "Stopping…",
+    "title": "Lab environments"
+  },
+  "kk-Cyrl": {
+    "choose": "Ортаны таңдау",
+    "conflict": "Орта басқа қойындыда өзгерді. Күйін тексеріп, әрекетті қайталаңыз.",
+    "failed": "Назар аударыңыз",
+    "hint": "Бір уақытта бір курсты іске қосыңыз. Тоқтатпас бұрын дәптерлеріңізді сақтаңыз. Ядролар мен контейнерлер тоқтайды, ал файлдар мен дерекқор томдары сақталады. Қосымша қызметтерді зертханалық жұмыстан қайта іске қосыңыз.",
+    "recover": "Әрекет аяқталмады. Ресурстарды босату үшін таңдалған ортаны тоқтатып, қайталап көріңіз. Қате қайталанса, ұйымдастырушыға хабарласыңыз.",
+    "running": "Жұмыс істеп тұр",
+    "start": "Іске қосу",
+    "starting": "Іске қосылуда…",
+    "stop": "Тоқтату",
+    "stopped": "Тоқтатылған",
+    "stopping": "Тоқтатылуда…",
+    "title": "Зертханалық орталар"
+  }
+}

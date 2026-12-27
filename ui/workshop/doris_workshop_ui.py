@@ -45,6 +45,7 @@ class Renderer:
                 key = f'state.{state}.{field}'
                 if key in self.t.messages:
                     row[field] = self.t(key)
+        self.environment_copy = json.loads((ROOT / 'src/environments.json').read_text())
         self.services = json.loads((ROOT / 'src/services.json').read_text())
 
     def href(self, value):
@@ -139,7 +140,36 @@ class Renderer:
             status += f'<p>{self.m("progress.open-first")}</p>'
         return status
 
-    def course(self, courses, *, course_url, notebooks, terminal, progress=None):
+    def environment_label(self, key):
+        # This host feature ships separately from the frozen teaching package UI ABI.
+        return self.environment_copy[self.context.locale][key]
+
+    def environment_panel(self, courses, state):
+        if not state:
+            return ''
+        rows = []
+        for course in courses:
+            kernel = course['kernel']
+            selected = kernel == state['kernel']
+            phase = state['phase'] if selected else 'stopped'
+            disabled = phase in ('starting', 'stopping') or (not selected and state['kernel'] is not None)
+            button = self.form(state['url'], state['xsrf'],
+                self.environment_label('stop' if selected else 'start'),
+                {'kernel': kernel, 'revision': state['revision'], 'action': 'stop' if selected else 'start'},
+                disabled=disabled, style='secondary' if selected else 'primary')
+            rows.append(f'<li data-course="{text(kernel)}" data-phase="{text(phase)}">'
+                        f'<a href="#outline-{text(kernel)}">{text(course["title"])}</a>'
+                        f'<span class="environment-status" role="status">{text(self.environment_label(phase))}</span>'
+                        f'<div role="group" aria-label="{text(course["title"])}">{button}</div></li>')
+        message = ''
+        if state['phase'] == 'failed':
+            message = f'<p class="progress-alert" role="alert">{text(self.environment_label("recover"))}</p>'
+        return (f'<section id="environments" data-revision="{text(state["revision"])}" '
+                f'data-status-url="{self.href(state["url"])}" aria-labelledby="environment-heading">'
+                f'<h2 id="environment-heading">{text(self.environment_label("title"))}</h2>'
+                f'<p>{text(self.environment_label("hint"))}</p><ul>{"".join(rows)}</ul>{message}</section>')
+
+    def course(self, courses, *, course_url, notebooks, terminal, progress=None, environment=None):
         sections = []
         for course in courses:
             blocks = []
@@ -153,6 +183,9 @@ class Renderer:
                     lab = (self.form(module['open_lab'], progress['xsrf'], self.t('course.open-lab'), new_tab=True) if module.get('progress') is not None else
                            f'<a class="text-link" href="{self.href(module["lab"])}" target="_blank" rel="noopener">{self.m("course.open-lab")}</a>')
                     quiz = f'<a class="text-link" href="{self.href(module["quiz"])}" target="_blank" rel="noopener">{self.m("course.open-quiz")}</a>' if module.get('quiz') else ''
+                    if not course.get('available', True):
+                        lab = f'<a class="text-link" href="#environments">{text(self.environment_label("choose"))}</a>'
+                        quiz = ''
                     controls = '<div class="module-progress">' + self.progress_controls(module, progress['xsrf']) + '</div>' if module.get('progress') is not None else ''
                     rows += (f'<article class="module"><span class="module-number" aria-hidden="true">{i:02}</span><h3>{text(module["title"])}</h3><div class="actions">'
                              f'<a class="text-link" href="{self.href(module["lesson"])}">{self.m("course.read")}</a>{lab}{quiz}</div>{controls}</article>')
@@ -166,16 +199,20 @@ class Renderer:
                            f'<p>{self.m("progress.summary", complete=score["complete"], modules=score["modules"], parts=score["parts"], total=score["total"])}</p>'
                            + (f'<progress aria-label="{self.m("progress.label")}" max="{score["total"]}" value="{score["parts"]}"></progress>' if score['total'] else '') + '</div>')
             optional = ''
-            if course.get('optional'):
+            if course.get('optional') and course.get('available', True):
                 links = ''.join(f'<li><a href="{self.href(part["href"])}" target="_blank" rel="noopener">{text(part["title"])}</a></li>' for part in course['optional'])
                 optional = f'<section class="progress-panel"><h2>{self.m("course.optional")}</h2><p>{self.m("course.optional-detail")}</p><ul>' + links + '</ul></section>'
-            sections.append(f'<section class="course-outline">{heading}{overall}{"".join(blocks)}{optional}</section>')
+            anchor = f' id="outline-{text(course["kernel"])}"' if environment else ''
+            sections.append(f'<section class="course-outline"{anchor}>{heading}{overall}{"".join(blocks)}{optional}</section>')
         title = courses[0]['title'] if len(courses) == 1 else self.t('template.workspace.text-3')
-        body = self.template('course', breadcrumb=self.breadcrumb(self.t('nav.outline')), title=text(title),
-            notebooks=self.href(notebooks), modules=''.join(sections), progress=self.progress_links(progress))
-        return self.page(title, body, navigation=self.course_nav(course_url, notebooks, terminal, 'course'))
+        body = self.template('course', breadcrumb='' if environment else self.breadcrumb(self.t('nav.outline')), title=text(title),
+            notebooks=self.href(notebooks), modules=''.join(sections), progress=self.environment_panel(courses, environment) + self.progress_links(progress))
+        navigation = self.course_nav(course_url, notebooks, terminal, 'course')
+        if environment:
+            navigation.insert(1, (self.environment_label('title'), course_url + '#environments', False, False))
+        return self.page(title, body, navigation=navigation)
 
-    def lesson(self, title, html, *, course, notebooks, terminal, lab=None, module=None, xsrf=''):
+    def lesson(self, title, html, *, course, notebooks, terminal, lab=None, module=None, xsrf='', available=True):
         # Only the caller's existing safe Markdown renderer may supply html.
         html = re.sub(r'(<table(?: [^>]+)?>)', lambda match: f'<div class="scrollbox" tabindex="0" role="region" aria-label="{self.m("lesson.table")}">' + match[0], html).replace('</table>', '</table></div>')
         html = html.replace('<pre>', f'<pre tabindex="0" role="region" aria-label="{self.m("lesson.code")}">')
@@ -190,6 +227,8 @@ class Renderer:
             lab_html = self.form(module['open_lab'], xsrf, self.t('course.open-lab'), style='primary', new_tab=True)
             lab_html += f'<a class="text-link" href="{self.href(module["quiz"])}" target="_blank" rel="noopener">{self.m("course.open-quiz")}</a>' if module.get('quiz') else ''
             controls = f'<section class="progress-panel" aria-label="{self.m("progress.module")}">' + self.progress_controls(module, xsrf, lesson=True) + '</section>'
+        if not available:
+            lab_html = f'<a class="primary" href="{self.href(course)}#environments">{text(self.environment_label("choose"))}</a>'
         body = self.template('lesson', breadcrumb=self.breadcrumb(title), title=text(title),
             content=html, course=self.href(course), lab=lab_html, contents=toc, progress=controls)
         return self.page(title, body, navigation=self.course_nav(course, notebooks, terminal, 'course'))

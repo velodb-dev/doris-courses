@@ -293,11 +293,10 @@ body[data-density=compact] .main { padding-top:24px; }
 .language-form { display:flex; align-items:center; gap:6px; min-width:0; }
 .language-form label { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
 .language-form select,.language-form button { font:500 12px/1.4 Manrope,sans-serif; min-height:32px; padding:5px 10px; border:1px solid var(--control-border); border-radius:var(--radius); background-color:var(--surface); color:var(--ink); }
-.language-form select { appearance:none; -webkit-appearance:none; width:120px; max-width:100%; padding-inline:12px 32px; background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12' fill='none'%3E%3Cpath d='m3 4.5 3 3 3-3' stroke='%234b5d58' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); background-repeat:no-repeat; background-position:right 10px center; background-size:12px 12px; cursor:pointer; }
+.language-form select { width:120px; max-width:100%; cursor:pointer; }
 .language-form select option { color:var(--ink); background:var(--surface); }
 .language-form select:hover { background-color:var(--tint); border-color:var(--ink); }
 .language-form select:focus-visible { border-color:var(--ink); background-color:var(--surface); }
-[dir=rtl] .language-form select { background-position:left 10px center; }
 .language-form button { white-space:nowrap; }
 .language-form button:hover { background:var(--tint); border-color:var(--ink); }
 .language-form [hidden] { display:none; }
@@ -376,4 +375,25 @@ h1,h2,h3,.primary,.secondary,.tool-row { overflow-wrap:anywhere; }
   .course-navigation-content .module { grid-template-columns:24px minmax(0,1fr); column-gap:10px; }
   .course-progress-tools { position:static; }
   .course-progress-tools>.progress-panel { inset-inline-end:20px; top:auto; margin-top:4px; }
+}
+
+/* Shared host controls stay together above the three course outlines. */
+#environments { margin:24px 0; padding:24px 28px 8px; background:var(--surface); border:1px solid var(--line); border-radius:var(--radius); scroll-margin-top:68px; }
+#environments h2 + p { max-width:78ch; color:var(--muted); margin-top:6px; }
+#environments ul { list-style:none; padding:0; margin:20px 0 0; }
+#environments li { display:grid; grid-template-columns:minmax(0,1fr) 180px 104px; align-items:center; gap:16px; padding:14px 0; border-top:1px solid var(--line); }
+#environments li a { font-weight:700; color:var(--ink); text-decoration-color:var(--control-border); }
+#environments form { margin:0; width:100%; }
+#environments button { min-height:44px; width:100%; justify-content:center; }
+#environments button:disabled { cursor:not-allowed; background:var(--tint); border-color:var(--line); color:var(--muted); }
+.environment-status { font-weight:650; font-size:14px; color:var(--muted); display:flex; align-items:center; gap:9px; }
+.environment-status::before { content:""; width:9px; height:9px; border-radius:50%; background:var(--control-border); }
+[data-phase="running"] .environment-status { color:var(--link); }
+[data-phase="running"] .environment-status::before { background:var(--brand); }
+[data-phase="failed"] .environment-status::before { background:var(--danger); }
+:is([data-phase="starting"],[data-phase="stopping"]) .environment-status::before { background:#bf7915; }
+@media (max-width:740px) {
+  #environments { padding:18px 16px 6px; }
+  #environments li { grid-template-columns:minmax(0,1fr) 86px; gap:10px; }
+  #environments li a { grid-column:1 / -1; }
 }

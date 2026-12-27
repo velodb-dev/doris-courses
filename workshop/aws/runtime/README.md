@@ -238,3 +238,36 @@ Kernel registration follows the [Jupyter client kernelspec contract](https://jup
 and server controls use the [Jupyter Server configuration API](https://jupyter-server.readthedocs.io/en/stable/other/full-config.html).
 
 For the explicitly versioned English/Kazakh Module 1 installation, see [multilingual runtime](multilingual.md).
+
+## Exclusive course environments
+
+A bundle selecting the RTA, DW and OBS kernels together sets
+`exclusive_environments`. The installer deploys a Docker authorization plugin
+only on this dedicated host. The Jupyter service manages one reservation for
+all tabs, with an atomic state file under `/var/lib/doris-workshop/environments`.
+The authenticated course outline submits XSRF-protected, revision-checked
+Start and Stop requests. Browser refresh and sign-out do not release the
+reservation. Kernel creation and restart require the selected course to be ready.
+
+Start uses the course's own setup helper in its virtual environment. The initial
+services are single-node Doris for RTA or DW and the DOG core for OBS. Labs
+manage their own additional services, including Kafka, the multi-node cluster,
+Flink and the OBS demo. Stop shuts down the selected kernels and stops all
+running containers in that course's Docker name or Compose project family
+(`doris-rta`, `doris-warehousing`, `doris-obs`). Keep these prefixes reserved.
+No containers or volumes are deleted by Stop. A failed transition keeps the
+other courses blocked until Stop verifies the running inventory is clear.
+
+The systemd socket `doris-workshop-guard.socket` activates a helper that checks
+Docker start, restart and unpause requests against the same reservation,
+including IDs used by Compose. This limits accidental starts from other tabs
+and the terminal. A learner with direct Docker control is still trusted on
+their own machine. Never place another learner or the operator portal there.
+
+If startup fails, check the expiry, free disk, registry connectivity and
+`systemctl is-active docker doris-workshop-guard.socket doris-workshop-jupyter`.
+Check enforcement with
+`python3.12 -I /usr/local/lib/doris-workshop/environments.py --check`.
+The probe expects a specific denial from the engine. Restarting Jupyter
+reconciles the saved reservation with the actual containers and flags any
+interrupted operation for cleanup. Do not remove volumes as a recovery step.

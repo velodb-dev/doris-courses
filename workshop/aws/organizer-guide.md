@@ -1,7 +1,7 @@
 # Organizer runbook
 
-Use a reviewed source revision and the exact qualified private release for each
-course. Partners first follow [self-built image delivery](partner-guide.md).
+Use one reviewed source revision for a combined activity. For a single-course
+prebuilt activity, use its exact qualified release. Partners first follow [self-built image delivery](partner-guide.md).
 Give learners the short [learner guide](learner-guide.md). The operator keeps
 AWS credentials, private state, saved plans and account-delivery files.
 
@@ -23,7 +23,8 @@ pilot is not a capacity qualification.
 | Each activity | Learner hosts/disks, IAM/SSM resources, Cognito pool/accounts/client/domain, target groups/rules and exact activity DNS records |
 | Each learner | Temporary Notebook copies, Lab data, session and local progress file |
 
-Two simultaneous courses use separate activities and per-course instances,
+For three courses used in turn, create **one** activity with one learner ID per
+person. When courses must run simultaneously, use separate activities and per-course instances,
 Cognito pools, states, hostnames and origins. Reserve disjoint listener-priority
 ranges on the shared ALB and retain the common allocation ledger. Identical
 learner names do not create a common account or single sign-on.
@@ -54,14 +55,33 @@ publicly exposed. ACM retains the TLS private key. Do not use a learner host
 as the shared portal or distribute certificate/app-client private keys to it.
 Keep shared and portal backends separate from activity states.
 
-## 3. Create learner hosts from the qualified release
+## 3. Create learner hosts
 
-Prepare private event and pilot files as described in [prebuilt startup](prebuilt.md).
+For the combined activity, copy [combined.example.yaml](examples/combined.example.yaml)
+and [pilot.example.yaml](examples/pilot.example.yaml) to private files. Replace
+the placeholders and select a current Canonical Ubuntu 24.04 amd64 base AMI
+in the target Region. Use the same course SHA for all three courses, the full
+profile list in the example and a single roster. Each active learner ID creates
+one EC2 with a 200 GiB encrypted root. The shared operator portal remains separate.
+
+Build a fresh bundle. Set the pilot's `runtime_bundle_dir` to that output path,
+omit `image_release_file` and set the run hours, expiry and cleanup allowance
+for this activity. For shared HTTPS, use one set of bindings containing all
+course service routes. The SSM-only pilot can omit these bindings.
+
+```bash
+.venv-workshop/bin/python tools/workshop_runtime.py --config "$EVENT_FILE" --output "$BUNDLE"
+.venv-workshop/bin/python "$BUNDLE/host.py" verify --bundle "$BUNDLE"
+```
+
+For a **single-course prebuilt activity**, prepare private event and pilot files as described in [prebuilt startup](prebuilt.md).
 The event names the exact AMI owner, ID, Region, course SHA, profiles and release.
 Pilot settings name the private release file, its original matching runtime
 bundle, foundation bucket, shared-access output and browser-route map. Plan
 browser origins for the stable roster before startup; never apply placeholder
 instance IDs as target attachments.
+
+For either path, review the planned resources for one activity.
 
 ```bash
 .venv-workshop/bin/python tools/workshop.py plan \

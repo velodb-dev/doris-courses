@@ -61,7 +61,8 @@ limit. Lowering the limit polls already running work without cancelling it.
 `ready: true` means host runtime and authenticated course entry are ready:
 correct pinned course/runtime, Jupyter authentication, course reader, Docker,
 Notebook bindings and course kernels. It always includes
-`course_labs_validated: false`. Lab containers are started by the Labs, so the
+`course_labs_validated: false`. The combined activity starts the selected sandbox from the course outline.
+Other deployments start containers from Labs. The
 service list can initially be empty. Later probes report running and stopped
 course containers. EC2 `running` and an SSM dispatch are insufficient for ready.
 

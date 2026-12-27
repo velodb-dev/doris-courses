@@ -123,7 +123,9 @@ and how to remove only that course's containers, volumes, and networks.
 - `workshop/aws/`: [AWS workshop configuration](workshop/aws/README.md), with
   planning manifests, a [host runtime installer](workshop/aws/runtime/README.md)
   and [Terraform integration scripts](workshop/aws/terraform/README.md).
-  Real EC2 integration validation is pending.
+  The [combined workshop](workshop/aws/examples/combined.example.yaml) uses
+  one EC2 per learner for the first three courses. The [validation record](workshop/aws/support.md#one-learner-three-courses-on-one-ec2)
+  covers starting, stopping and switching courses on one host.
 - `maintenance/`: notes for maintainers: what each course depends on, what to
   recheck after a change, and what to do before a release.
 

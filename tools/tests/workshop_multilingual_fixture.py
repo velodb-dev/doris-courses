@@ -44,7 +44,12 @@ class InstalledFixture:
             shutil.copyfile(bundle / 'profiles.v2.json', self.layout.helpers / 'profiles.v2.json')
         host.install_ui(bundle, self.layout)
         host.materialize(self.plan, files, self.layout)
-        host.atomic_json(self.layout.config / 'runtime.json', self.plan, 0o644)
+        # This fixture only checks local teaching content and navigation. It
+        # does not install EC2's systemd units or control the developer's Docker
+        # daemon. Keep the verified bundle and its production policy intact.
+        preview = dict(self.plan)
+        preview.pop('exclusive_environments', None)
+        host.atomic_json(self.layout.config / 'runtime.json', preview, 0o644)
         for course in self.plan['courses']:
             (self.layout.source / course['course_dir'] / '.venv').symlink_to(ROOT / course['course_dir'] / '.venv', target_is_directory=True)
         return self

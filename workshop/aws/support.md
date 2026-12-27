@@ -36,6 +36,29 @@ The [current qualification](#current-qualification-2026-11-18) reuses the comple
 RTA/Data Warehousing functional checks and adds the separate OBS client run.
 Historical rounds and their limits remain recorded below.
 
+## One learner, three courses on one EC2
+
+On 2026-12-27 the [combined selection](examples/combined.example.yaml) was
+exercised on one Ubuntu 24.04 x86_64 `m7i.2xlarge` with 200 GiB gp3 in
+`us-east-1`. The test used a base installation and the local browser over
+SSM port forwarding. The installed source was
+`6bfa2024853d78828459687e338f9e4da8a1c310` with the new host controls.
+The three kernels covered 71 Notebook bindings.
+
+The browser started and stopped RTA, DW and OBS in turn. Each active kernel
+queried its own Doris instance. A table row and a file survived the switch
+back to RTA. OBS started its Doris, Collector, Grafana and Mailpit services.
+Two concurrent starts from the same initial state produced one acceptance
+and one conflict. The inactive kernel and direct Docker start checks were
+denied. Restarting Jupyter preserved the active DW selection. The final Stop
+left no course containers running.
+
+The installation and host controls were updated during this test. The original
+Docker plugin detection and OBS headless progress display needed fixes. A
+tunnel timeout on DW Stop was reconciled on the host. This checks switching
+and persistence only. Full Notebook execution, 24-hour endurance, combined
+ALB/Cognito access and a combined prebuilt AMI remain unverified.
+
 ## Dual-course validation
 
 ### Current qualification: 2026-11-18

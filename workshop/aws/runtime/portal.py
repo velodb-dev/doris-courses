@@ -163,7 +163,8 @@ def render_markdown(text, current, base, context=None, aliases=None, adapter=Non
 
 
 class PortalHandler(JupyterHandler):
-    def initialize(self, plan, source, progress_db=None, installed_ui=None, content_adapter=None):
+    def initialize(self, plan, source, progress_db=None, installed_ui=None, content_adapter=None, environments=None):
+        self.environments = environments
         self.plan, self.source = plan, Path(source).resolve()
         self.content_adapter = content_adapter
         if content_adapter:
@@ -210,7 +211,8 @@ class PortalHandler(JupyterHandler):
 
     def page(self, html):
         self.set_header("Cache-Control", "no-store")
-        self.set_header("Content-Security-Policy", "default-src 'none'; img-src 'self' https: data:; style-src 'self'; script-src 'self'; font-src 'self'; base-uri 'none'; frame-ancestors 'self'; form-action 'self'")
+        connect = "connect-src 'self'; " if self.environments else ""
+        self.set_header("Content-Security-Policy", connect + "default-src 'none'; img-src 'self' https: data:; style-src 'self'; script-src 'self'; font-src 'self'; base-uri 'none'; frame-ancestors 'self'; form-action 'self'")
         self.set_header("Content-Type", "text/html; charset=utf-8")
         self.finish(html)
 
@@ -280,9 +282,17 @@ class IndexHandler(PortalHandler):
                                for part in course.get('optional', []) if part['path'] in course.get('notebooks', []) or self.content_adapter and part['path'].endswith('.md')]
             if self.progress and records is not None:
                 row['progress'] = self.progress.summary([m for (slug, _), m in self.modules.items() if slug == course['slug']], records)
+            if self.environments:
+                row['kernel'] = course['kernel']
+                row['available'] = self.environments.ready(course['kernel'])
             courses.append(row)
         links = self.course_links()
-        self.page(self.ui.course(courses, course_url=links["course"], notebooks=links["notebooks"], terminal=links["terminal"], progress=progress_ui))
+        environment = None
+        if self.environments:
+            courses.sort(key=lambda c: ('doris-rta', 'doris-dw', 'doris-obs').index(c['kernel']))
+            environment = dict(self.environments.current, xsrf=self.xsrf_html(),
+                               url=url_path_join(self.base_url, 'workshop/environment'))
+        self.page(self.ui.course(courses, environment=environment, course_url=links["course"], notebooks=links["notebooks"], terminal=links["terminal"], progress=progress_ui))
 
 
 class ContentHandler(PortalHandler):
@@ -328,6 +338,7 @@ class ContentHandler(PortalHandler):
                 self.set_status(406)
                 return self.page(self.ui.unavailable(language=True))
             self.page(self.ui.lesson(title, html, lab=lab,
+                                     available=not selected or not self.environments or self.environments.ready(selected[0]['kernel']),
                                      module=row, xsrf=self.xsrf_html() if row else '', **self.course_links()))
         elif target.suffix.lower() in {".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg"}:
             self.set_header("Content-Type", mimetypes.guess_type(str(target))[0])
@@ -411,15 +422,43 @@ class HelpHandler(PortalHandler):
         self.page(self.ui.state("help"))
 
 
-class ProgressHandler(PortalHandler):
+class FormHandler(PortalHandler):
     def check_xsrf_cookie(self):
         # Jupyter normally exempts token-authenticated requests. The gateway
         # injects its token for every learner request, so require form XSRF here.
         web.RequestHandler.check_xsrf_cookie(self)
         origin = self.request.headers.get('Origin')
         if origin and origin not in {f'{self.request.protocol}://{self.request.host}', f'https://{self.request.host}'}:
-            raise web.HTTPError(403, 'Cross-origin progress writes are not allowed.')
+            raise web.HTTPError(403, 'Cross-origin form writes are not allowed.')
 
+
+class EnvironmentHandler(FormHandler):
+    @web.authenticated
+    def get(self):
+        if not self.environments:
+            raise web.HTTPError(404)
+        self.set_header("Cache-Control", "no-store")
+        self.finish(self.environments.current)
+
+    @web.authenticated
+    def post(self):
+        if not self.environments:
+            raise web.HTTPError(404)
+        if len(self.request.body) > 4096:
+            raise web.HTTPError(413)
+        values = [self.get_body_arguments(k) for k in ("kernel", "action", "revision")]
+        if any(len(v) != 1 for v in values):
+            raise web.HTTPError(400)
+        if not self.environments.request(*(v[0] for v in values)):
+            self.set_status(409)
+            return self.page(self.ui.page(self.ui.environment_label('title'),
+                '<p role="alert">' + escape(self.ui.environment_label('conflict')) +
+                ' <a href="' + self.ui.href(self.course_links()['course']) + '">' +
+                self.ui.m('nav.outline') + '</a></p>'))
+        self.redirect(self.course_links()['course'] + '#environments', status=303)
+
+
+class ProgressHandler(FormHandler):
     def require_progress(self):
         if not self.progress:
             raise web.HTTPError(404)
@@ -436,6 +475,9 @@ class MarkHandler(ProgressHandler):
             raise web.HTTPError(404)
         try:
             if action == 'lab':
+                if self.environments and not any(c['slug'] == slug and self.environments.ready(c['kernel'])
+                                                 for c in self.plan['courses']):
+                    return self.redirect(self.course_links()['course'] + '#environments', status=303)
                 self.store.mark(module, 'lab_opened')
                 destination = self.notebook(module['course_dir'] + '/' + module['lab'])
             else:
@@ -507,13 +549,14 @@ class ImportHandler(ProgressHandler):
             self.progress_error()
 
 
-def register(server, plan, source, progress_db=None, installed_ui=None, content_adapter=None):
+def register(server, plan, source, progress_db=None, installed_ui=None, content_adapter=None, environments=None):
     prefix = url_path_join(server.base_url, "workshop")
     installed_ui = installed_ui or InstalledUI()
     options = {"plan": content_adapter.enrich() if content_adapter else plan, "source": source, "progress_db": progress_db, "installed_ui": installed_ui,
-               'content_adapter': content_adapter}
+               'content_adapter': content_adapter, 'environments': environments}
     server.web_app.add_handlers(".*$", [
         (prefix + "/?", IndexHandler, options),
+        (prefix + "/environment", EnvironmentHandler, options),
         (prefix + "/terminal", TerminalHandler, options),
         (prefix + "/help", HelpHandler, options),
         (prefix + "/static/([^/]+)", AssetHandler, options),

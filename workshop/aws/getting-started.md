@@ -17,7 +17,7 @@ git checkout --detach "$WORKSHOP_SOURCE_SHA"
 python3.12 -m venv .venv-workshop
 .venv-workshop/bin/python -m pip install -r workshop/aws/preflight-requirements.txt
 .venv-workshop/bin/python tools/workshop_config.py validate \
-  --config workshop/aws/examples/event.example.yaml
+  --config workshop/aws/examples/combined.example.yaml
 .venv-workshop/bin/python tools/check_workshop_release.py
 ```
 
@@ -33,6 +33,12 @@ the normal local Docker course follows that course's README and needs no
 workshop configuration or AWS identity.
 
 ## 2. Prepare private activity inputs
+
+For RTA, DW and OBS, use [one combined activity](examples/combined.example.yaml).
+Each learner gets one host, one login, and controls to run one course at a
+time. Follow [the combined setup](organizer-guide.md#3-create-learner-hosts)
+with the base image installer. Use [the RTA example](examples/event.example.yaml)
+for the original single-course pilot.
 
 Copy the appropriate configuration and pilot examples to a private operator
 directory. Fill the expected account, explicit credential profile, Region,

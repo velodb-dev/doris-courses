@@ -94,6 +94,8 @@ def verify_bundle(bundle):
                   any(path != name + ".requirements.lock" for name, path in locks.items()))):
         raise RuntimeErrorDetail("bundle: invalid Python lock mapping")
     extra = {'multilingual.py', 'teaching.tar.gz'} if plan['schema_version'] == 2 else set()
+    if plan.get('exclusive_environments'):
+        extra.update({'environments.py', 'course_guard.py', 'install_guard.sh'})
     if plan['schema_version'] == 2 and 'profiles.v2.json' in plan.get('sha256', {}):
         extra.add('profiles.v2.json')
     if not isinstance(plan.get("sha256"), dict) or set(plan["sha256"]) != PAYLOAD | set(locks.values()) | extra:
@@ -129,6 +131,8 @@ def verify_bundle(bundle):
         for path in course["notebooks"]:
             if relative_path(path).suffix != ".ipynb":
                 raise RuntimeErrorDetail("bundle: expected a Notebook path")
+    if plan.get("exclusive_environments", False) is not (seen == {"doris-rta", "doris-obs", "doris-dw"}):
+        raise RuntimeErrorDetail("bundle: invalid course environment policy")
     packages = json.loads((bundle / "packages.json").read_text())
     if set(packages.get("docker_apt", {})) != DOCKER_PACKAGES:
         raise RuntimeErrorDetail("bundle: expected all five Docker packages")
@@ -381,6 +385,11 @@ def install(bundle):
     for name in ("host.py", "kernel.py", "check.py", "serve.py", "portal.py", "operations.py", *(['multilingual.py'] if plan['schema_version'] == 2 else []), *(['profiles.v2.json'] if 'profiles.v2.json' in plan['sha256'] else [])):
         shutil.copyfile(Path(bundle) / name, layout.helpers / name)
         (layout.helpers / name).chmod(0o644)
+    if plan.get('exclusive_environments'):
+        for name in ('environments.py', 'course_guard.py'):
+            shutil.copyfile(Path(bundle) / name, layout.helpers / name)
+            (layout.helpers / name).chmod(0o644)
+        subprocess.run(['bash', str(Path(bundle) / 'install_guard.sh')], check=True, timeout=90)
     install_ui(bundle, layout)
     materialize(plan, files, layout)
     chown_tree(layout.workspace, user)

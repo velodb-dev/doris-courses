@@ -1,0 +1,38 @@
+# One dedicated EC2 per learner. Use the base installer, no single-course AMI.
+# Replace the illustrative account, profile, domain, AMI, dates and budget.
+schema_version: 1
+event_id: combined
+owner_id: workshop-team
+aws_partition: aws
+aws_account_id: '000000000000'
+aws_profile: workshop-admin
+region: us-east-1
+network_mode: public-egress
+domain: workshops.example.com
+auth:
+  mode: temporary
+  config_ref: example-auth
+course_ref: 6bfa2024853d78828459687e338f9e4da8a1c310
+course_profiles:
+  - rta-main
+  - dw-main
+  - dw-kafka
+  - dw-cdc
+  - dw-bi
+  - dw-backup
+  - dw-extensions
+  - obs-main
+  - obs-local-model
+allow_draft_courses: false
+image:
+  mode: base
+  ami_id: ami-00000000000000000
+  architecture: x86_64
+  region: us-east-1
+  owner_account_id: '099720109477'
+instance_type: m7i.2xlarge
+disk_gib: 200
+learner_ids: [s001]
+spare_count: 0
+expires_at: '2030-01-01T12:00:00+08:00'
+budget_usd: 40

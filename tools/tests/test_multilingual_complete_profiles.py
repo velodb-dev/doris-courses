@@ -338,7 +338,7 @@ class CompleteProfileTests(unittest.TestCase):
     def test_outline_keeps_all_courses_and_markdown_elective_links_in_the_selected_locale(self):
         fixture = self.fixture(); adapter = fixture.adapter()
         ui = installed(content=adapter.resolve, labels=adapter.labels)
-        handler = SimpleNamespace(plan=self.plan, progress=None, content_adapter=adapter,
+        handler = SimpleNamespace(plan=self.plan, progress=None, environments=None, content_adapter=adapter,
                                   installed_ui=ui, base_url='/', body=None)
         handler.ui = portal.Renderer(context=ui.context(explicit='kk-Cyrl'),
                                      asset_base='/workshop/static', home='/workshop/')
@@ -364,6 +364,18 @@ class CompleteProfileTests(unittest.TestCase):
                 route = '/workshop/notebook/' if part['path'].endswith('.ipynb') else '/workshop/content/'
                 target = route + course['course_dir'] + '/' + part['path'] + '?locale=kk-Cyrl'
                 self.assertIn(target, [unescape(url) for url in links.urls])
+
+        # The combined host keeps the same lessons, but offers runnable Labs
+        # only for its active course. Preserve the locale when switching.
+        handler.environments = SimpleNamespace(ready=lambda name: name == 'doris-dw',
+            current={'kernel': 'doris-dw', 'phase': 'running', 'revision': 'sample'})
+        handler.xsrf_html = lambda: '<input name="_xsrf">'
+        portal.IndexHandler.get.__wrapped__(handler)
+        self.assertEqual(handler.body.count('<article class="module">'), 32)
+        self.assertEqual(handler.body.count('action="/workshop/environment?locale=kk-Cyrl"'), 3)
+        self.assertIn('data-course="doris-dw" data-phase="running"', handler.body)
+        self.assertIn('Зертханалық орталар', handler.body)
+        self.assertNotIn('Lab environments', handler.body)
 
     def test_v1_and_original_pilot_keep_their_existing_scope(self):
         legacy = config(self.ref, ['rta-main', 'dw-main', 'obs-main'], version=1)

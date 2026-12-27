@@ -40,6 +40,22 @@ separate reviewed interfaces. Follow the [deployment architecture](architecture.
 [service integration](service-access.md) guides. The [first-run guide](first-run.md)
 retains the initial SSM-only workflow and its cold-load limitations.
 
+## Three courses on one EC2 per learner
+
+For Real-time Analytics, Data Warehousing and Observability together, use
+[the combined activity](examples/combined.example.yaml) and
+[deployment instructions](organizer-guide.md#3-create-learner-hosts). Each learner
+gets one dedicated EC2, one login and one Jupyter server with three separate
+Python environments. Choose **Lab environments** on the course outline to start
+one sandbox. Stop it before starting another. Reading and saved progress are
+available even while all sandboxes are stopped.
+
+This path installs from one pinned source revision on a fresh Ubuntu base image.
+It does not combine three existing release AMIs. A formal shared HTTPS deployment
+still uses a separate operator portal. The standalone SSM pilot needs only the
+learner host. [Runtime details](runtime/README.md#exclusive-course-environments)
+cover service ownership, switching and recovery.
+
 ## Try the offline tool
 
 From the repository root, use Python 3.12 or later and the repository's check

@@ -1,0 +1,114 @@
+title: Тест 3. Визуализация данных телеметрии
+description: Проверьте поиск в Discover, интерпретацию пустой выдачи, выбор часового пояса, поиск источника ошибки в трассировке,
+  расчёт загрузки процессора и временные макросы Grafana.
+questions:
+- id: search_failed_checkouts
+  type: single_choice
+  objective: Искать записи логов на странице Discover в Doris App с помощью Lucene и условий SQL.
+  prompt: Генератор нагрузки отправляет POST /api/checkout, а страница магазина — POST /api/checkout?currencyCode=USD.
+    Как найти в Discover только запросы обоих видов со статусом HTTP 500?
+  options:
+  - id: two_phrases
+    text: body:"POST /api/checkout" AND body:"HTTP/1.1 500"
+  - id: one_phrase
+    text: body:"POST /api/checkout HTTP/1.1 500"
+  - id: either_phrase
+    text: body:"POST /api/checkout" OR body:"HTTP/1.1 500"
+  - id: severity
+    text: severity_number:>=17 AND body:checkout
+  answer: two_phrases
+  explanation: Внутри фразы в кавычках слова должны стоять рядом в заданном порядке. AND связывает две фразы, допуская
+    параметры между ними. Одну длинную фразу разорвут токены currencycode и usd. OR также вернёт успешные оформления и
+    посторонние ответы 500. В логе доступа нет нужного уровня важности.
+- id: explain_quiet_error_search
+  type: single_choice
+  objective: Объяснить, почему поиск по уровню важности пропускает сбои, которые сервис не регистрирует как ошибки.
+  prompt: Во время инцидента запрос severity_number:>=17 за последний час находит лишь несколько ошибок FE Doris и ни
+    одной ошибки оплаты. Чем это объясняется?
+  options:
+  - id: not_logged_as_errors
+    text: Отказавшие сервисы не передают логи, а в логе доступа у этих записей нет уровня ошибки
+  - id: no_failures
+    text: В тот час ни один заказ не завершился сбоем, ведь любой сбой обязательно оставляет запись уровня ERROR
+  - id: hidden_from_visitors
+    text: Discover скрывает сообщения об ошибках демоприложения, пока пользователь не войдёт в Grafana
+  - id: other_scale
+    text: У демоприложения своя шкала, в которой severity_number 17 означает INFO
+  answer: not_logged_as_errors
+  explanation: Фильтр находит лишь ошибки, отмеченные источником. payment и checkout не передают логи в Collector. Прокси
+    фиксирует ответы 500 с severity_number 0. Пустая выдача не исключает сбоя. Discover показывает одни и те же строки
+    всем посетителям. В общей шкале OpenTelemetry значения 17–20 означают ERROR.
+- id: fix_empty_time_range
+  type: single_choice
+  objective: Задать временной диапазон с учётом того, как Doris хранит время.
+  prompt: На компьютере с UTC+8 в Discover пусто при Last 15 minutes, хотя SQL находит строки минутной давности. Почему
+    и что сделать?
+  options:
+  - id: absolute_utc_range
+    text: Приложение сравнивает локальное время с UTC в Doris. Задайте абсолютный интервал в UTC
+  - id: rows_delayed
+    text: Текстовый поиск видит строки лишь спустя 15 минут после загрузки. Подождите и повторите поиск
+  - id: cached_result
+    text: Grafana кеширует пустую выдачу для интервала. Перезапустите контейнер Grafana
+  - id: rows_deleted
+    text: После SQL-запроса строки удалили. Загрузите телеметрию ещё раз
+  answer: absolute_utc_range
+  explanation: Doris хранит время в UTC, а Doris App подставляет локальные границы компьютера. При UTC+8 поиск смещается
+    на восемь часов в будущее. Введите границы в UTC. Строки доступны для поиска спустя секунды, SQL уже подтвердил их
+    наличие, а кеширования этого результата нет.
+- id: find_error_origin
+  type: single_choice
+  objective: Перейти от строки лога к трассировке и найти спан, в котором возникла ошибка.
+  prompt: В диаграмме неудачного заказа ошибки отмечены у load-generator POST, frontend-proxy ingress, frontend POST,
+    checkout PlaceOrder, вызова payment из checkout и серверного спана Charge в payment. У его дочернего спана charge
+    ошибки нет. Где начался сбой?
+  options:
+  - id: payment_charge
+    text: В серверном спане Charge сервиса payment, самом глубоком спане с ошибкой
+  - id: root_span
+    text: В load-generator POST, поскольку любая ошибка начинается в корневом спане
+  - id: place_order
+    text: В PlaceOrder сервиса checkout, поскольку у него больше всего дочерних спанов
+  - id: charge_child
+    text: В спане charge, так как payment записал его последним
+  answer: payment_charge
+  explanation: Ошибка передаётся от вызываемого сервиса вызывающему. Найдите самый глубокий спан с ошибкой, у детей которого
+    ошибок нет. Это Charge, в его атрибутах находится сообщение. Корень показывает начало запроса. Число дочерних спанов
+    не указывает на сбой, а у charge статус нормальный.
+- id: measure_host_cpu
+  type: single_choice
+  objective: Вычислить загрузку процессора хоста по измерениям для каждого ядра и состояния.
+  prompt: Строка system.cpu.utilization содержит долю времени от 0 до 1, которую одно ядро провело в одном состоянии.
+    Как получить процент занятости хоста за последнюю минуту?
+  options:
+  - id: one_minus_idle
+    text: 100 × (1 − среднее по строкам idle всех ядер)
+  - id: average_all_rows
+    text: 100 × среднее всех строк независимо от состояния
+  - id: largest_value
+    text: 100 × наибольшее значение среди строк за последнюю минуту
+  - id: share_above_0_9
+    text: Доля строк со значением выше 0,9 от всех строк в процентах
+  answer: one_minus_idle
+  explanation: Доли состояний ядра в сумме дают 1. Вычтите средний простой по ядрам и замерам из единицы. Усреднение всех
+    состояний даст постоянную долю. Максимумом часто оказывается простой незанятого ядра. Поэтому value > 0.9 обычно находит
+    простаивающие ядра.
+- id: use_time_macros
+  type: single_choice
+  objective: Создать панели дашборда на основе SQL с использованием макросов времени Grafana.
+  prompt: В SQL панели с форматом Time series используются $__timeFilter(timestamp) и $__timeGroupAlias(timestamp, 1m).
+    Что они делают?
+  options:
+  - id: follow_time_range
+    text: Отбирают строки за период дашборда и группируют их по минутам
+  - id: convert_to_local
+    text: До выполнения запроса переводят все сохранённые метки времени в локальный пояс компьютера
+  - id: last_minute_only
+    text: Оставляют только последнюю минуту и отбрасывают остальные строки периода
+  - id: lucene_search
+    text: Позволяют выполнить по timestamp такой же поиск Lucene, как в Discover
+  answer: follow_time_range
+  explanation: Grafana заменяет первый макрос условием по точным границам периода. Второй даёт начало минуты для каждой
+    строки под именем time. Результат охватывает весь интервал. Метки хранятся в UTC, а преобразование происходит при
+    отображении. Это макросы SQL.
+passing_score_percent: 80

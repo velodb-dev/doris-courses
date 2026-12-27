@@ -1,0 +1,116 @@
+title: Тест 4. Моделирование данных в Apache Doris
+description: Шесть независимых сценариев проверяют решения о модели данных. Прочитайте пояснение и при необходимости исправьте
+  ответ перед переходом дальше.
+questions:
+- id: separate_grains
+  type: single_choice
+  objective: Определять детализацию таблицы по контракту источника и хранить детальные и сводные данные в отдельных таблицах.
+  prompt: В столбце amount одной таблицы лежат две покупки на 12.00 и 18.00 и их дневной итог 30.00. Дашборд считает SUM(amount)
+    по всем трём строкам. Что изменить?
+  options:
+  - id: decimal_type
+    text: Перевести amount в DECIMAL, чтобы сумма трёх строк стала равна 30.00
+  - id: separate_grains
+    text: Разнести покупки и дневные итоги по таблицам разной детализации
+  - id: unique_per_customer
+    text: Задать Unique Key по клиенту, чтобы сохранить и события, и итог
+  - id: row_type_sort_key
+    text: Добавить тип строки в ключ сортировки, чтобы SUM пропустила итог
+  answer: separate_grains
+  explanation: Получается 12.00 + 18.00 + 30.00 = 60.00. Дневной итог уже включает обе покупки. Нужны две таблицы с разной
+    детализацией. DECIMAL сохраняет точность, сортировка не исключает строки, а одна запись на клиента приведёт к потере
+    истории.
+- id: duplicate_key_columns
+  type: single_choice
+  objective: Выбирать модель Duplicate Key, Unique Key или Aggregate Key по тому, как нужно обрабатывать повторяющиеся
+    ключи.
+  prompt: В таблице показаний задан DUPLICATE KEY(observed_at, sensor_id). Датчик передал значения 21 и 22 с одинаковым
+    временем. Оба приняты и должны остаться доступными. Что произойдёт?
+  options:
+  - id: retains_both
+    text: Оба значения сохранятся, ключ отвечает за сортировку
+  - id: keeps_latest
+    text: Останется только 22, так как более поздняя запись заменит прежнюю
+  - id: adds_values
+    text: Значения сложатся в одно показание 43
+  - id: rejects_repeat
+    text: Вторая запись будет отклонена из-за совпадения всех ключевых столбцов
+  answer: retains_both
+  explanation: Duplicate Key сохраняет все принятые строки, даже с одинаковым ключом. Unique Key заменил бы состояние,
+    а Aggregate Key объединил бы значения по заданной функции. Само по себе совпадение ключа не приводит к отклонению
+    записи.
+- id: additive_summary
+  type: single_choice
+  objective: Определять измерения и аддитивные показатели сводки по требованиям к отчёту и сверять сводку с детальными
+    данными.
+  prompt: В дневном отчёте нужна одна строка на (day, store). В двух пакетах выручка за один день по одному магазину составила
+    40.00 и 25.00. Как получить 65.00 без замены одного вклада другим?
+  options:
+  - id: unique_key
+    text: UNIQUE KEY(day, store) и обычный столбец revenue
+  - id: aggregate_by_day_only
+    text: AGGREGATE KEY(day), для store — REPLACE, для revenue — SUM
+  - id: aggregate_sum
+    text: AGGREGATE KEY(day, store) с SUM для revenue
+  - id: revenue_in_key
+    text: AGGREGATE KEY(day, store, revenue) без отдельного столбца значений
+  answer: aggregate_sum
+  explanation: Измерения отчёта входят в ключ, а SUM складывает выручку. Unique Key заменил бы первый вклад. Без store
+    в ключе смешались бы магазины, а revenue в ключе разделил бы строки по сумме. Сверяйте итог с деталями по SUM показателей,
+    а не по COUNT(*).
+- id: decimal_and_varchar
+  type: single_choice
+  objective: Выбирать типы для идентификаторов, времени, денежных сумм, категорий и вложенных значений с учётом их смысла
+    и нужных операций.
+  prompt: Поставщик передаёт суммы меньше миллиона с двумя знаками после запятой. Коды 00127 и 127 обозначают разные товары.
+    Пока отчёты преобразуют суммы из текста через CAST. Какие типы выбрать?
+  options:
+  - id: double_and_bigint
+    text: DOUBLE для сумм и BIGINT для кодов
+  - id: varchar_for_both
+    text: VARCHAR для обоих полей и CAST в каждом отчёте
+  - id: decimal_and_varchar
+    text: DECIMAL(12,2) для сумм и VARCHAR для кодов
+  - id: bigint_and_int
+    text: BIGINT для сумм в центах и INT для кодов
+  answer: decimal_and_varchar
+  explanation: DECIMAL(12,2) вмещает весь диапазон и сохраняет точность. VARCHAR сохраняет ведущие нули. DOUBLE даёт приближённые
+    значения, целочисленные коды смешивают товары, а CAST переносит проверку из таблицы в каждый отчёт.
+- id: omission_and_null
+  type: single_choice
+  objective: Различать роли `NULL`, `NOT NULL` и `DEFAULT`, когда значение неизвестно, пропущено или некорректно.
+  prompt: Для примечания к доставке задано VARCHAR(100) NULL DEFAULT 'not provided'. В INSERT для посылки A столбец опущен,
+    для B явно указан NULL. Обе записи успешны. Что сохранится?
+  options:
+  - id: both_null
+    text: NULL в обоих случаях, ведь столбец допускает NULL
+  - id: both_default
+    text: not provided для обеих посылок, так как значение по умолчанию заменяет любой пропуск
+  - id: omitted_null_explicit_default
+    text: Для A — NULL, для B — not provided
+  - id: omitted_default_explicit_null
+    text: Для A — not provided, для B — NULL
+  answer: omitted_default_explicit_null
+  explanation: Пропущенный столбец получает значение DEFAULT. Явно указанный NULL остаётся NULL, если столбец допускает
+    неизвестное значение. С ограничением NOT NULL вставка для B завершилась бы ошибкой.
+- id: layout_from_workload
+  type: single_choice
+  objective: Проектировать партиции, бакеты и ключ сортировки таблицы с учётом фильтров по времени, жизненного цикла,
+    распределения и объёма данных.
+  prompt: Показания температуры добавляются в таблицу. Данные хранят и удаляют по календарным месяцам. Обычно запрашивают
+    недавний диапазон времени по всем устройствам. Идентификаторов устройств много, распределены они равномерно. У region
+    три значения с сильным перекосом. Какую схему попробовать?
+  options:
+  - id: month_partitions_device_buckets
+    text: Партиции по месяцам, бакеты HASH(device_id), время в начале ключа сортировки
+  - id: region_partitions
+    text: Партиции по регионам, HASH(region), ключ начинается с device_id
+  - id: device_partitions
+    text: Партиция на устройство, HASH(region), ключ начинается с region
+  - id: region_buckets
+    text: Партиции по месяцам, HASH(region), ключ начинается с region
+  answer: month_partitions_device_buckets
+  explanation: Месячные партиции соответствуют срокам хранения. Хеширование по устройствам распределяет строки по бакетам,
+    а время в начале ключа помогает фильтру по диапазону. Три неравномерных региона сосредоточили бы нагрузку в нескольких
+    бакетах. Их число выбирают с учётом объёма данных и ресурсов.
+passing_score_percent: 80

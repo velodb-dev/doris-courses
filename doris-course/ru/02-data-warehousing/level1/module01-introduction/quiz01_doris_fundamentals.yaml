@@ -1,0 +1,111 @@
+title: Тест 1. Знакомство с Doris и первый анализ заказов
+description: Шесть вопросов с одним верным ответом. Подключаться к базе данных не нужно. После проверки ответа вы увидите
+  пояснение.
+questions:
+- id: transaction_or_analysis
+  type: single_choice
+  objective: Отличать выполнение транзакции от анализа набора заказов.
+  prompt: Магазин разделяет оформление покупок и отчёт по заказам за прошлый месяц. Какая операция относится к аналитике?
+  options:
+  - id: submit_and_deduct
+    text: В одной операции оформить заказ и вычесть товары из остатка на складе
+  - id: summarize_orders_by_date
+    text: Подсчитать за месяц число заказов и их сумму по датам
+  - id: address_lookup
+    text: Найти адрес доставки заказа, чтобы покупатель мог его подтвердить или изменить
+  - id: record_payment_status
+    text: Записать результат оплаты и обновить статус оплаченного заказа
+  answer: summarize_orders_by_date
+  explanation: Чтение множества заказов и расчёт итогов по дням — аналитика, даже если результат занимает несколько строк.
+    Оформление заказа со списанием остатков и запись оплаты относятся к транзакциям. Поиск адреса через SELECT тоже обслуживает
+    конкретную покупку.
+- id: doris_between_systems
+  type: single_choice
+  objective: Объяснять роль Doris между операционными базами данных и пользователями аналитики.
+  prompt: Интернет-магазину нужно быстро оформлять покупки, а аналитикам — исследовать продажи по часам за два года. Как
+    разделить работу?
+  options:
+  - id: source_transactions_doris_analytics
+    text: База магазина обрабатывает покупки, а Doris получает заказы и обслуживает аналитику
+  - id: doris_handles_checkout
+    text: Doris заменяет базу оформления покупок, раз она может отвечать и на запросы аналитиков
+  - id: analysts_query_source
+    text: Аналитики обращаются прямо к базе магазина, а Doris хранит резервную копию её таблиц
+  - id: doris_only_stores
+    text: Doris хранит заказы, а база магазина считает почасовую динамику по копии из Doris
+  answer: source_transactions_doris_analytics
+  explanation: Транзакции остаются в операционной базе. Тяжёлые расчёты выполняет Doris на полученных данных, поэтому
+    они не замедляют оформление заказов. Резервная копия не снимает нагрузку, если аналитики по-прежнему обращаются к
+    исходной базе.
+- id: fe_and_be_roles
+  type: single_choice
+  objective: Рассказывать о задачах Frontend (FE) и Backend (BE) в архитектуре с совмещёнными хранением и вычислениями.
+  prompt: SQL-клиент отправляет запрос на агрегацию заказов в учебную среду с совмещёнными хранением и вычислениями. Как
+    делят работу Frontend (FE) и Backend (BE)?
+  options:
+  - id: fe_plans_be_executes
+    text: FE принимает SQL и строит план, BE хранит данные и выполняет план
+  - id: fe_scans_be_persists
+    text: FE хранит метаданные и сканирует строки заказов, BE только записывает файлы на диск
+  - id: client_splits_plan
+    text: Клиент разбивает запрос на части плана, FE пересылает каждую часть на BE
+  - id: fe_stores_table_data
+    text: FE хранит данные таблиц, BE кеширует горячие данные и возвращает результаты
+  answer: fe_plans_be_executes
+  explanation: Клиент передаёт SQL. FE ведёт метаданные, планирует и координирует запрос. BE хранит таблицы, сканирует,
+    фильтрует и агрегирует данные. При совмещённой архитектуре хранение и вычисления приходятся на BE.
+- id: what_the_mysql_protocol_gives
+  type: single_choice
+  objective: Объяснять возможности и ограничения подключения по протоколу MySQL.
+  prompt: К Doris успешно подключились клиент MySQL и BI-инструмент с драйвером MySQL. SELECT VERSION() вернул 5.7.99.
+    Что можно заключить?
+  options:
+  - id: tools_send_sql_only
+    text: Инструменты могут отправлять SQL. У Doris свой диалект, данные нужно загрузить
+  - id: doris_mirrors_mysql
+    text: Doris теперь автоматически зеркалирует базу MySQL команды и поддерживает её таблицы в актуальном состоянии
+  - id: everything_like_mysql_57
+    text: Все команды и настройки Doris ведут себя точно как в MySQL 5.7, что подтверждает номер версии
+  - id: mysql_server_retired
+    text: Сервер MySQL перенёс таблицы в Doris, и теперь его можно выключить
+  answer: tools_send_sql_only
+  explanation: Совместимый протокол позволяет подключаться и отправлять SQL. Перенос данных требует отдельной загрузки
+    или синхронизации. У Doris свои модели таблиц, SQL и настройки. 5.7.99 — версия протокола для клиента. Версию Doris
+    смотрите в SHOW FRONTENDS и SHOW BACKENDS. Подключение не меняет таблицы MySQL.
+- id: filter_and_group_by_date
+  type: single_choice
+  objective: Писать SQL-запросы для фильтрации заказов и расчёта итогов по датам.
+  prompt: Одна строка orders_sample соответствует заказу. Как вывести по каждой дате число заказов на сумму от 300 и их
+    общую сумму с сортировкой по дате?
+  options:
+  - id: where_then_group_by_date
+    text: WHERE order_amount >= 300, GROUP BY order_date, COUNT(*) и SUM(order_amount), ORDER BY order_date
+  - id: group_by_order_id
+    text: WHERE order_amount >= 300, GROUP BY order_id, COUNT(*) и SUM(order_amount), ORDER BY order_date
+  - id: order_by_without_group
+    text: WHERE order_amount >= 300 и ORDER BY order_date с выводом идентификатора и суммы каждого отдельного заказа
+  - id: average_instead_of_sum
+    text: WHERE order_amount >= 300, GROUP BY order_date, COUNT(*) и AVG(order_amount), ORDER BY order_date
+  answer: where_then_group_by_date
+  explanation: WHERE отбирает заказы до группировки, GROUP BY order_date даёт строку на дату. COUNT(*) считает заказы,
+    SUM суммирует их стоимость, ORDER BY сортирует даты. Группировка по order_id оставит строку на заказ. Сортировка не
+    объединяет строки, а AVG вычисляет среднее.
+- id: what_an_amount_shows
+  type: single_choice
+  objective: Объяснять смысл суммы заказа до налогообложения и границы выводов по сумме заказов в выборке.
+  prompt: В выгрузке магазина 20 выборочных заказов на общую сумму 8 600.00 до налогообложения. Полей оплаты нет. Что
+    подтверждают данные?
+  options:
+  - id: sample_pre_tax_total
+    text: Сумма 20 заказов в выборке до налогов равна 8 600.00
+  - id: whole_day_total
+    text: Все заказы магазина за этот день составили 8 600.00 до налогов
+  - id: all_unpaid
+    text: Ни один из 20 заказов не оплачен, раз в выгрузке нет сведений о платежах
+  - id: amount_received
+    text: Магазин получил от этих покупателей 8 600.00 в счёт заказов
+  answer: sample_pre_tax_total
+  explanation: Сумма описывает заказанные товары до налогообложения только в выборке. Про остальные заказы дня данных
+    нет. Отсутствие полей оплаты не означает отсутствия платежей. Для вывода о полученных деньгах нужны данные о платежах
+    или движении средств.
+passing_score_percent: 80

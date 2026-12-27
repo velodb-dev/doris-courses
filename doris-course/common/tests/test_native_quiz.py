@@ -184,6 +184,31 @@ class NativeQuizTests(unittest.TestCase):
         self.assertEqual(installed.presentation, bound)
         self.assertEqual(installed.locale, 'kk-Cyrl')
 
+    def test_russian_course_quizzes_preserve_grading_and_render_standalone(self):
+        russian = ROOT / 'doris-course/ru'
+        paths = sorted(russian.glob('0*/level*/module*/quiz*.yaml'))
+        self.assertEqual(len(paths), 33)
+        for path in paths:
+            with self.subTest(path=path.relative_to(russian)):
+                english = load_quiz(russian.parent / path.relative_to(russian))
+                quiz = CourseQuiz.from_yaml(path)
+                self.assertEqual((quiz.source_locale, quiz.locale), ('ru', 'ru'))
+                self.assertIsNone(quiz.presentation)
+                self.assertEqual(quiz.t('quiz.text-2'), 'Проверить ответ')
+                self.assertEqual(quiz.passing_score_percent, english.passing_score_percent)
+                self.assertEqual(len(quiz.questions), len(english.questions))
+                self.assertEqual({q.question_id: (q.answer, {o.option_id for o in q.options})
+                                  for q in quiz.questions},
+                                 {q.question_id: (q.answer, {o.option_id for o in q.options})
+                                  for q in english.questions})
+                with contextlib.redirect_stdout(io.StringIO()):
+                    quiz.show()
+                    result = complete(quiz)
+                self.assertIn('lang="ru"', result)
+                self.assertIn('Тест сдан.', result)
+                self.assertIn('100%', result)
+                self.assertIsNone(quiz._receipt)
+
     def test_all_33_native_banks_answer_in_kazakh_without_saving_workshop_credit(self):
         database = self.root / 'progress.sqlite3'
         store = Store(database)

@@ -1,0 +1,113 @@
+title: Тест 2. Загрузка данных телеметрии
+description: Шесть вопросов о конвейере Collector, приёмниках для отправки и опроса, пакетировании, параметрах новых таблиц,
+  подтверждении экспорта и сигналах разных сервисов.
+questions:
+- id: name_the_pipeline_parts
+  type: single_choice
+  objective: Описать роль приёмников, обработчиков, экспортёров и расширений в конвейере Collector.
+  prompt: В работе 2 строки из сборщика логов поступают в Doris с service_name равным doris-fe, хотя в fe.log имя сервиса
+    отсутствует. Где оно задано?
+  options:
+  - id: resource_processor
+    text: Обработчик resource устанавливает атрибут service.name у каждой записи
+  - id: filelog_receiver
+    text: Приёмник filelog получает имя сервиса из имени файла
+  - id: doris_exporter
+    text: Экспортёр Doris подставляет для каждой строки имя контейнера, в котором работает сборщик
+  - id: file_storage
+    text: Расширение file_storage сохраняет сервис каждого прочитанного файла
+  answer: resource_processor
+  explanation: Обработчик resource дополняет записи атрибутами ресурса. Экспортёр переносит service.name в service_name.
+    Приёмник filelog записывает имя файла в log.file.name. Расширение file_storage только сохраняет позицию чтения и не
+    обрабатывает сами записи.
+- id: distinguish_pull_and_push
+  type: single_choice
+  objective: Выбрать приёмник для источника, который сам отправляет телеметрию, и для источника, который нужно опрашивать.
+  prompt: FE и BE публикуют метрики на /metrics и ждут обращения. Программа Python отправляет спаны по OTLP. Какие приёмники
+    нужны Collector?
+  options:
+  - id: prometheus_and_otlp
+    text: prometheus для опроса /metrics и доступный для программы приёмник otlp
+  - id: otlp_for_both
+    text: Один otlp для обоих источников, ведь после настройки Doris сама отправит метрики по OTLP
+  - id: prometheus_for_both
+    text: Один prometheus для обоих источников, поскольку он может запрашивать спаны у программы Python
+  - id: filelog_for_both
+    text: Один filelog после записи телеметрии обоих источников в общий файл
+  answer: prometheus_and_otlp
+  explanation: FE и BE отдают текст Prometheus при запросе, поэтому prometheus опрашивает их периодически. Python сам
+    отправляет OTLP на открытый для программы порт, например 127.0.0.1:24328 в работе 2. Приёмник prometheus не получает
+    спаны таким опросом. Общий файл добавил бы лишний этап.
+- id: predict_batch_export_timing
+  type: single_choice
+  objective: Предсказать, когда обработчик отправит пакет данных, и объяснить, какие гарантии дают очередь отправки и
+    повторные попытки.
+  prompt: У обработчика batch указаны send_batch_size 10000 и timeout 10s. Программа отправила один спан, новых нет. Когда
+    Collector его экспортирует?
+  options:
+  - id: at_timeout
+    text: Примерно через 10 секунд от начала набора пакета, по тайм-ауту
+  - id: immediately
+    text: Сразу, поскольку единственному спану в пакете больше нечего ждать
+  - id: when_full
+    text: Только после поступления 10 000 спанов, поскольку отправляются лишь полные пакеты
+  - id: on_restart
+    text: При перезапуске Collector, поскольку тайм-аут сохраняет пакет на диск
+  answer: at_timeout
+  explanation: Отправку запускает первое из двух событий — достижение размера или истечение тайм-аута. Один спан уйдёт
+    примерно через 10 секунд и в работе 2 обычно появится в Doris в пределах 20 секунд. Пакет остаётся в памяти. Очередь
+    отправки без постоянного хранения теряется при сбое.
+- id: table_settings_apply_at_creation
+  type: single_choice
+  objective: Объяснить, какие настройки экспортёра Doris действуют только при создании таблицы.
+  prompt: 'В otel_logs уже есть дневные партиции со сроком хранения 7 дней. В экспортёре Doris установили history_days:
+    30 и create_schema: true и перезапустили Collector. Что изменится?'
+  options:
+  - id: nothing_changes
+    text: Ничего. CREATE TABLE IF NOT EXISTS оставит существующую таблицу без изменений
+  - id: keeps_30_days
+    text: Экспортёр изменит таблицу, и с этого момента партиции будут храниться 30 дней
+  - id: recreated
+    text: Экспортёр удалит таблицу вместе со старыми строками и создаст её заново на 30 дней
+  - id: refuses_to_start
+    text: Collector откажется запускаться из-за расхождения параметров таблицы и конфигурации
+  answer: nothing_changes
+  explanation: 'Настройки экспортёра действуют при создании. При create_schema: true команда CREATE TABLE IF NOT EXISTS
+    сохранит прежние 7 дней. Экспортёр не изменяет и не удаляет уже существующую таблицу и не сравнивает её свойства с
+    настройками.'
+- id: judge_flush_evidence
+  type: single_choice
+  objective: Определить, что подтверждает успешный вызов экспорта и что можно проверить только запросом к Doris.
+  prompt: Программа Python завершила спан, вызвала provider.force_flush() и вывела Flushed the span. Запрос по его идентификатору
+    трассировки в otel_traces ничего не вернул. Что можно заключить?
+  options:
+  - id: export_not_proven
+    text: Подтверждена только попытка экспорта. Проверьте Collector и повторите запрос
+  - id: span_stored
+    text: Спан записан в Doris, ведь при ошибке экспорта force_flush() всегда выбрасывает исключение
+  - id: query_wrong
+    text: Запрос ошибочен, поскольку к моменту возврата force_flush() спан обязательно находится в Doris
+  - id: grafana_needed
+    text: Спан станет виден только после первого открытия его трассировки в Grafana
+  answer: export_not_proven
+  explanation: force_flush() ждёт попытки экспорта. Если Collector недоступен, SDK может ограничиться предупреждением
+    в логе. Принятый спан ещё должен дождаться пакетирования и загрузки. Grafana в этом пути не участвует.
+- id: explain_missing_payment_logs
+  type: single_choice
+  objective: Найти сведения об одном запросе в каждом из сигналов и определить, какие сигналы отправляет каждый сервис.
+  prompt: В трассировке неудачного заказа есть спаны с ошибкой от payment и checkout. В otel_logs видна строка доступа
+    прокси с тем же ID трассировки, но нет записей этих двух сервисов. Почему?
+  options:
+  - id: not_sent_to_collector
+    text: payment и checkout пишут логи только в вывод своих контейнеров, без отправки в Collector
+  - id: errors_filtered
+    text: Экспортёр Doris загружает только записи уровня INFO и ниже, поэтому отбрасывает ошибки
+  - id: logs_come_later
+    text: Логи приходят на несколько часов позже, потому что экспортируются только после завершения трассировки
+  - id: stored_with_traces
+    text: При наличии ID трассировки Doris помещает лог в otel_traces вместо otel_logs
+  answer: not_sent_to_collector
+  explanation: Логи payment и checkout видны через docker logs. В Collector их не отправляют, в отличие от логов прокси,
+    cart и currency. Экспортёр принимает записи любой важности без ожидания полной трассировки. Лог попадает в otel_logs
+    независимо от наличия ID трассировки.
+passing_score_percent: 80

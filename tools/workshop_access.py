@@ -166,7 +166,7 @@ def overlay_source(name):
     if name == 'operations.py':
         return wc.SPEC / 'operations/node.py'
     shared = {'i18n.py': 'ui/workshop/i18n.py', 'workshop_messages.py': 'doris-course/common/doris_labkit/messages.py',
-              'ui.en.json': 'locales/ui.en.json', 'ui.contract.json': 'locales/ui.contract.json', 'locale-registry.json': 'contracts/v2/locales.json'}
+              'ui.en.json': 'locales/ui.en.json', 'ui.contract.json': 'locales/ui.contract.json', 'locale-registry.json': 'contracts/v3/locales.json'}
     if name in shared:
         return wc.REPO / shared[name]
     if name == 'service_guidance.py':

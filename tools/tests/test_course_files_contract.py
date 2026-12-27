@@ -59,7 +59,7 @@ class Source:
                 'module_id': 'module-1', 'optional_paths': ['optional.md']}]}],
             'legacy_revisions': {'quizzes': {}, 'policies': {}}})
         for path in ('tools/course_files_producer.py', 'tools/content_files_contract.py',
-                     'contracts/v2/schema.json', 'contracts/v2/locales.json', 'contracts/v1/schema.json'):
+                     'contracts/v2/schema.json', 'contracts/v2/locales.json', 'contracts/v3/locales.json', 'contracts/v1/schema.json'):
             self.files[path] = (ROOT / path).read_bytes()
         self.files['doris-course/common/probe.py'] = b'SHARED = True\n'
         self.files['doris-course/common/empty.txt'] = b''

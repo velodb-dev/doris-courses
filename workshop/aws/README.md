@@ -42,6 +42,10 @@ retains the initial SSM-only workflow and its cold-load limitations.
 
 ## Three courses on one EC2 per learner
 
+For the English, Kazakh and Russian language picker, follow the
+[three-language build](runtime/multilingual.md#prepare-one-complete-release).
+Using the plain v1 example directly installs English only.
+
 For Real-time Analytics, Data Warehousing and Observability together, use
 [the combined activity](examples/combined.example.yaml) and
 [deployment instructions](organizer-guide.md#3-create-learner-hosts). Each learner

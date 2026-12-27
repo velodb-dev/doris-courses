@@ -2,8 +2,10 @@
 
 Teaching content is maintained as ordinary course files. English remains in
 `doris-course/01-real-time-analytics`, `02-data-warehousing`, `03-observability`
-and `04-ai-integrations`. Kazakh Cyrillic mirrors the first three courses in
-`doris-course/kk-Cyrl/`, including their original filenames and subdirectories.
+and `04-ai-integrations`. Kazakh Cyrillic and Russian mirror the first three courses in
+[`doris-course/kk-Cyrl/`](../doris-course/kk-Cyrl/README.md) and
+[`doris-course/ru/`](../doris-course/ru/README.md), including their original
+filenames and subdirectories.
 
 Edit a language's `README.md`, `course.yaml`, lessons, Notebook Markdown/code,
 Quiz YAML, images, helper code, data and environments directly. No translation
@@ -16,7 +18,7 @@ and release selections. Its historical grading identities preserve existing
 Quiz and completion records; the builder automatically versions new grading
 meaning. They are not translation records and need no change for prose edits.
 English UI messages and their typed placeholder contract remain application
-configuration. Kazakh UI messages are the plain `doris-course/kk-Cyrl/ui.yaml`.
+configuration. The native translations are in each language's `ui.yaml`.
 
 ## Build from committed files
 
@@ -34,10 +36,17 @@ SOURCE_REF=$(git rev-parse HEAD)
 python tools/build_course_files.py --source-ref "$SOURCE_REF" \
   --profile real-time-analytics-complete \
   --profile data-warehousing-complete --profile observability-complete \
-  --locale en --locale kk-Cyrl --output /tmp/doris-course-files
+  --locale en --locale kk-Cyrl --locale ru --output /tmp/doris-course-files
 python tools/workshop_content.py --package /tmp/doris-course-files \
   --output /tmp/doris-course-files-binding.json
 ```
+
+Omitting all `--locale` options selects English, Kazakh and Russian.
+For a bilingual build, pass `--locale en --locale ru` or
+`--locale en --locale kk-Cyrl`. To open the Russian version by default, include
+`ru` and pass `--default-locale ru`. The canonical locale is `ru`. The UI also
+recognizes `ru-RU`, `ru-Cyrl` and `ru-KZ`. The [file package registry](../contracts/v3/locales.json)
+is separate from the historical overlay registry.
 
 Use a fresh output directory. The builder reads the exact Git commit, validates
 in staging and publishes atomically. Uncommitted edits are not included. It
@@ -70,7 +79,7 @@ Old `unit-*` anchors and English heading aliases were saved once into the
 Kazakh Markdown files. Retain an anchor when editing its section to preserve
 existing links. New sections can use normal Markdown headings.
 
-Standalone Kazakh Notebooks load native Quiz YAML and UI text directly. These
+Standalone Russian and Kazakh Notebooks load native Quiz YAML and UI text directly. These
 unbound attempts are self-study; they do not generate trusted Workshop receipts
 or website credit. Installed Workshop kernels use each language's own physical
 course root, helpers and data with the shared common library. A course
@@ -79,6 +88,16 @@ Managed Workshop installs compare requirements, includes and project dependencie
 before reusing it. Different dependencies require that language's own environment
 and reviewed lock; a missing one produces an explicit error instead of silently
 using English dependencies. Standalone course setup uses its normal local venv.
+
+## Russian edition
+
+The [Russian tree](../doris-course/ru/README.md) includes all 32 primary modules
+of the first three courses, their optional materials and 33 Quiz banks. It uses
+the same grading IDs as English. Edit its source files directly. Keep English
+commands and product UI labels where learners need to match them to a running
+system. Diagrams retain their original pixels with Russian descriptions and
+label guides. The translation was written and checked by the session models.
+It has not had a native-speaker review.
 
 ## Historical v2 packages
 

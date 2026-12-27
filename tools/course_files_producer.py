@@ -116,7 +116,7 @@ def build_tree(source, selected, locales, default='en'):
         if legacy.c.PATH.fullmatch(path) and any(path.startswith(root + '/') for root in roots):
             include(path)
     for path in (CONFIG, UI, UI_CONTRACT, 'tools/course_files_producer.py', 'tools/content_files_contract.py',
-                 'contracts/v2/schema.json', 'contracts/v2/locales.json', 'contracts/v1/schema.json'):
+                 'contracts/v2/schema.json', 'contracts/v2/locales.json', 'contracts/v3/locales.json', 'contracts/v1/schema.json'):
         include(path)
     canonical_roots = {slug: posixpath.dirname(row[0]) for slug, row in english.items()}
     teaching, quiz_owners = {}, {}

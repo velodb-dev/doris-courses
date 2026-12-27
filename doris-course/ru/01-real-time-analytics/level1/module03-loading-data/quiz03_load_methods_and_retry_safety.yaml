@@ -1,0 +1,115 @@
+title: Тест 3. Загрузка данных в Apache Doris
+description: Шесть вопросов проверяют, как выбрать способ загрузки, контролировать качество, сохранять данные, непрерывно
+  читать поток и повторять запросы.
+questions:
+- id: choose_load_method
+  type: single_choice
+  objective: Выбирать способ загрузки в Doris с учётом источника, объёма, допустимой задержки, преобразований и требований
+    к повторным попыткам.
+  prompt: Каждый час нужно загружать во внутреннюю таблицу заданный набор файлов Parquet из S3, фильтруя и переименовывая
+    столбцы. С чего начать?
+  options:
+  - id: s3_insert_select
+    text: INSERT INTO SELECT с чтением через S3 TVF
+  - id: stream_load_each
+    text: Скачать каждый объект и отправить по HTTP через Stream Load
+  - id: routine_load_s3
+    text: Поручить Routine Load непрерывно читать объекты бакета
+  - id: group_commit_s3
+    text: Объединить объекты за час в одну транзакцию через Group Commit
+  answer: s3_insert_select
+  explanation: S3 TVF позволяет прочитать объекты и преобразовать данные средствами SQL, а INSERT INTO SELECT сохраняет
+    результат. Stream Load подходит для передачи готового пакета клиентом. Routine Load читает Kafka, а Group Commit объединяет
+    мелкие записи и сам не читает S3.
+- id: choose_group_commit_mode
+  type: single_choice
+  objective: Объяснять назначение Stream Load, `INSERT INTO SELECT` с табличной функцией S3 (TVF), Routine Load и Group
+    Commit.
+  prompt: В приложении 30 рабочих процессов часто отправляют небольшие запросы Stream Load в одну таблицу. Растут накладные
+    расходы на транзакции и число версий. Ответ нужен только после того, как строки станут видимыми. Что попробовать?
+  options:
+  - id: sync_group_commit
+    text: Оставить Stream Load и включить Group Commit в режиме sync_mode
+  - id: async_group_commit
+    text: Включить async_mode и считать данные видимыми сразу после ответа
+  - id: s3_tvf
+    text: Сначала писать каждый пакет в объектное хранилище, затем использовать S3 TVF
+  - id: routine_load
+    text: Создать задание Routine Load без Kafka для объединения HTTP-запросов
+  answer: sync_group_commit
+  explanation: Group Commit объединяет совместимые мелкие записи Stream Load и INSERT в меньшее число транзакций. Это
+    снижает нагрузку на FE и замедляет рост числа версий. sync_mode ждёт фиксации и видимости строк, async_mode отвечает
+    после записи в журнал WAL, ещё до появления строк в запросах.
+- id: interpret_quality_rejection
+  type: single_choice
+  objective: Загружать локальный CSV-файл через Stream Load и разбирать синхронный ответ в формате JSON.
+  prompt: В Stream Load отправили десять строк с strict_mode:true и max_filter_ratio:0 без заголовка where. В одной строке
+    revenue равно not-a-number. Что покажет JSON-ответ?
+  options:
+  - id: reject_transaction
+    text: Status Fail, одна отфильтрованная строка, ни одна из десяти не зафиксирована
+  - id: partial_commit
+    text: Status Success, загружено девять строк, так как большинство корректно
+  - id: cast_to_zero
+    text: Status Success, загружены все десять строк, ошибочное значение заменено на 0.00
+  - id: where_rejection
+    text: Status Fail, десять строк не прошли отбор, поскольку max_filter_ratio работает как where
+  answer: reject_transaction
+  explanation: В строгом режиме текст не преобразуется в DECIMAL. При max_filter_ratio:0 даже одна ошибка отменяет всю
+    транзакцию. Пока доступен ErrorURL, по нему можно увидеть отклонённую строку. В Unselected попадают корректные строки,
+    исключённые условием where.
+- id: distinguish_s3_tvf_insert
+  type: single_choice
+  objective: Запрашивать объекты Parquet через S3 TVF и сохранять данные в таблицу с помощью `INSERT INTO SELECT`.
+  prompt: В чём различие между S3 TVF и INSERT INTO SELECT?
+  options:
+  - id: correct_s3_boundary
+    text: SELECT из S3(...) только читает файлы, а INSERT INTO SELECT сохраняет результат
+  - id: tvf_persists
+    text: SELECT из S3(...) копирует файлы на BE, а INSERT их переименовывает
+  - id: tvf_tracks_offsets
+    text: S3 TVF отслеживает смещения объектов так же, как Routine Load отслеживает смещения Kafka
+  - id: insert_reuses_label
+    text: INSERT INTO SELECT повторно использует метку Stream Load и защищает от дублей
+  answer: correct_s3_boundary
+  explanation: S3 TVF читает и разбирает объекты для текущего запроса. INSERT INTO SELECT открывает транзакцию записи
+    во внутреннюю таблицу. Без WITH LABEL повтор может снова загрузить строки. В рабочей системе задавайте метку либо
+    регистрируйте набор объектов и проектируйте идемпотентную запись.
+- id: reason_about_routine_load
+  type: single_choice
+  objective: Объяснять, когда для непрерывного чтения из Kafka подходит задание Routine Load и как оно отслеживает ход
+    загрузки.
+  prompt: В топик Kafka непрерывно поступают вложенные сообщения JSON. Как организовать чтение с возможностью возобновления?
+  options:
+  - id: routine_mapping_offsets
+    text: Routine Load извлекает поля через jsonpaths и фиксирует строки вместе со смещениями
+  - id: s3_jsonpaths
+    text: S3 TVF с jsonpaths при паузе сохраняет позицию в байтах в Kafka
+  - id: stream_label_offsets
+    text: Все сообщения дописываются с одной постоянной меткой Stream Load
+  - id: group_commit_consumer
+    text: Group Commit читает топик и удаляет каждое зафиксированное сообщение
+  answer: routine_mapping_offsets
+  explanation: Routine Load — долгоживущий потребитель Kafka под управлением Doris. jsonpaths извлекает значения, COLUMNS
+    сопоставляет их столбцам. Микропакет фиксирует вместе строки и достигнутые смещения. После паузы чтение продолжается
+    с них. Остальные варианты не читают Kafka.
+- id: retry_stream_load
+  type: single_choice
+  objective: Проверять число загруженных и отфильтрованных строк, распознавать отклонённую загрузку и безопасно повторять
+    загрузку пакета.
+  prompt: Клиент отправил 1024 строки через Stream Load с меткой, но потерял HTTP-ответ. Как безопасно выяснить, зафиксировала
+    ли их Doris?
+  options:
+  - id: same_label
+    text: Отправить те же байты с той же меткой и проверить статус и число строк
+  - id: new_label
+    text: Отправить те же байты с новой меткой, чтобы Doris узнала пакет
+  - id: insert_select
+    text: Использовать INSERT INTO SELECT для продолжения транзакции Stream Load
+  - id: publish_kafka
+    text: Передать строки в Kafka, где Routine Load удалит одинаковые бизнес-записи
+  answer: same_label
+  explanation: При уже зафиксированной загрузке Doris ответит Label Already Exists и ExistingJobStatus FINISHED. Число
+    строк останется прежним. Новая метка откроет новую транзакцию и продублирует строки в Duplicate Key. INSERT INTO SELECT
+    и Kafka не распознают старый пакет.
+passing_score_percent: 80

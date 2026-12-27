@@ -621,7 +621,7 @@ def tool_hash():
                  'session_recovery.js', 'session_recovery.css'))
     paths.append(SPEC / 'operations/node.py')
     paths.extend(wc.REPO / name for name in ('ui/workshop/service_guidance.py', 'ui/workshop/i18n.py',
-                 'doris-course/common/doris_labkit/messages.py', 'locales/ui.en.json', 'locales/ui.contract.json', 'contracts/v2/locales.json'))
+                 'doris-course/common/doris_labkit/messages.py', 'locales/ui.en.json', 'locales/ui.contract.json', 'contracts/v3/locales.json'))
     return wc.canonical_hash({str(p.relative_to(wc.REPO)): file_hash(p) for p in paths})
 
 

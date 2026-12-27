@@ -1,0 +1,118 @@
+title: Тест 6. Соединение данных в Apache Doris
+description: Шесть независимых примеров проверяют выбор способа соединения таблиц. Прочитайте пояснения и при необходимости
+  исправьте ответы.
+questions:
+- id: predict_multiplication
+  type: single_choice
+  objective: Предсказывать детализацию и кратность результата соединения по детализации и кардинальности ключей обоих
+    входов.
+  prompt: Есть продажи (sale_id, product_id, amount) со значениями (1, 7, 30) и (2, 8, 50). В измерении товаров две строки
+    для товара 7 и одна для 8. Сколько даст SUM(amount) после INNER JOIN по product_id?
+  options:
+  - id: sum_80
+    text: 80, поскольку каждый sale_id встречается в фактах один раз
+  - id: sum_110
+    text: 110, поскольку продажа на 30 совпала с двумя строками измерения
+  - id: sum_160
+    text: 160, поскольку любой повтор ключа удваивает всю таблицу фактов
+  - id: sum_50
+    text: 50, поскольку Doris отбрасывает неоднозначные совпадения
+  answer: sum_110
+  explanation: На каждую совпавшую пару получается одна строка. Для первой продажи нашлись обе строки товара 7, поэтому
+    складываются 30, 30 и 50. Уникальность sale_id не гарантирует единственного совпадения по product_id. Перед суммированием
+    обеспечьте одну строку измерения на ключ или выберите нужную версию.
+- id: return_missing_relationships
+  type: single_choice
+  objective: Выбирать Inner, Outer, Semi, Anti, Cross или ASOF Join по тому, какие строки должны остаться в результате.
+  prompt: У каждой отправки есть customer_id. Поддержке нужны только столбцы отправок, для которых customer_id не найден
+    в customers. В customers возможны повторы ключа. Что сразу даст нужный результат?
+  options:
+  - id: left_semi
+    text: shipments LEFT SEMI JOIN customers по customer_id
+  - id: inner
+    text: shipments INNER JOIN customers по customer_id
+  - id: left_anti
+    text: shipments LEFT ANTI JOIN customers по customer_id
+  - id: left_outer_unfiltered
+    text: shipments LEFT OUTER JOIN customers по customer_id
+  answer: left_anti
+  explanation: LEFT ANTI JOIN возвращает строки слева без совпадений. Повторы справа их не размножают. SEMI выбирает строки
+    с совпадениями, INNER — совпавшие пары, а LEFT OUTER JOIN без дополнительного фильтра сохраняет и отправки с совпадениями.
+- id: on_or_where
+  type: single_choice
+  objective: Определять, как сопоставлять ключи со значением `NULL` и куда поместить условие для правой таблицы — в `ON`
+    или в `WHERE`.
+  prompt: В отчёте нужны все события и данные только об активных товарах. Первый запрос использует LEFT JOIN dim_products
+    d ON e.product_id = d.product_id AND d.is_active = 1. Во втором в ON оставили равенство ключей и добавили WHERE d.is_active
+    = 1. В чём разница?
+  options:
+  - id: on_keeps_events
+    text: Первый сохранит всё, второй — только события активных товаров
+  - id: same_result
+    text: Разницы нет, оптимизатор сам переносит условие
+  - id: where_keeps_more
+    text: Второй сохраняет все события, первый исключает события без товара
+  - id: both_inner
+    text: Оба работают как INNER JOIN из-за условия на правой стороне
+  answer: on_keeps_events
+  explanation: Условие в ON ограничивает допустимые совпадения. Без активного товара событие остаётся со значениями NULL
+    справа. WHERE действует после соединения, и для таких строк d.is_active = 1 не истинно. Поэтому второй запрос даёт
+    результат внутреннего соединения.
+- id: hash_or_nested_loop
+  type: single_choice
+  objective: Объяснять, когда Doris применяет Hash Join или Nested Loop Join и что делают стороны построения (build) и
+    поиска (probe).
+  prompt: Первое соединение использует a.account_id = b.account_id AND a.event_time > b.start_time. Второе использует
+    только a.event_time > b.start_time. Как Doris может их выполнить?
+  options:
+  - id: hash_plus_residual
+    text: Для первого можно хешировать account_id, затем проверить время. Для второго нужны вложенные циклы
+  - id: both_nested_loop
+    text: Обоим нужен Nested Loop Join из-за сравнения времени через >
+  - id: both_hash
+    text: Обоим подходит Hash Join, поскольку метку времени можно хешировать
+  - id: time_ignored
+    text: Первое применяет Hash Join и игнорирует условие по времени
+  answer: hash_plus_residual
+  explanation: При равенстве ключей Doris строит хеш-таблицу по одному входу и ищет в ней кандидатов по другому. Затем
+    проверяет время у найденных пар. Во втором случае ключа равенства нет, и может потребоваться Nested Loop Join. Дополнительный
+    диапазон не исключает Hash Join.
+- id: choose_distribution
+  type: single_choice
+  objective: Сравнивать Broadcast, Partition Shuffle, Bucket Shuffle и Colocate Join по объёму пересылаемых данных и требованиям
+    к их размещению.
+  prompt: Большая таблица orders распределена по HASH(customer_id) на 16 бакетов, большая customers — по RANDOM. Таблицы
+    соединяют по customer_id. Как переместить меньше данных?
+  options:
+  - id: bucket_shuffle
+    text: Bucket Shuffle оставляет orders на месте и пересылает только строки customers
+  - id: broadcast_orders
+    text: Broadcast отправляет каждому исполнителю полную копию большой orders
+  - id: partition_both
+    text: Partition Shuffle использует бакеты orders и не перемещает ни одну из таблиц
+  - id: colocate_auto
+    text: Colocate автоматически размещает рядом любые таблицы с общим ключом соединения
+  answer: bucket_shuffle
+  explanation: Распределение orders уже подходит. Bucket Shuffle направляет каждую строку customers в бакет её ключа.
+    Broadcast копирует целую таблицу всем участникам, Partition Shuffle перераспределяет оба входа. Для Colocate нужны
+    совместимые бакеты и одна стабильная группа совместного размещения.
+- id: runtime_filter_plan
+  type: single_choice
+  objective: Определять стратегию соединения и фильтры времени выполнения (Runtime Filters) по `EXPLAIN` и отличать их
+    от показателей профиля запроса.
+  prompt: В EXPLAIN фильтр RF000 строится на Inner Hash Join и применяется при сканировании фактов. Профиля выполнения
+    пока нет. Что уже известно?
+  options:
+  - id: planned_only
+    text: План передаёт фильтр от построителя к сканированию. Эффект виден в профиле
+  - id: no_pages_read
+    text: Для событий без соответствующего товара сканирование вообще не читает страницы хранилища
+  - id: faster_than_shuffle
+    text: Этот план быстрее плана с Shuffle на тех же данных
+  - id: replaces_join
+    text: Прошедшим Runtime Filter строкам больше не нужна проверка равенства ключей
+  answer: planned_only
+  explanation: План указывает, где создаётся фильтр по ключам и где он будет применён. Только Query Profile покажет, вовремя
+    ли фильтр пришёл и сколько строк исключил. Соединение всё равно проверяет равенство. Скорость по одному плану определить
+    нельзя.
+passing_score_percent: 80

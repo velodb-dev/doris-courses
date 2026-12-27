@@ -82,13 +82,30 @@ def ui_from_bundle(bundle, expected):
     return InstalledUI(dictionaries, default=expected['default_locale']).snapshot(expected['package_digest'])
 
 
+def event_from_template(template, binding):
+    """Preserve the roster and host settings, pin course selection from the admitted package."""
+    wc.schema_check(template, 'config.schema.json')
+    if template['image']['mode'] != 'base':
+        raise wc.ConfigError('content: a prebuilt release cannot be rebound to new course files')
+    event = dict(template, schema_version=2, content=binding,
+                 course_ref=binding['source_ref'], course_profiles=binding['profiles'])
+    wc.validate_config(event)
+    return event
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--package', type=Path, required=True)
     parser.add_argument('--output', type=Path)
+    parser.add_argument('--event-template', type=Path,
+                        help='Write a complete base-image event with the package profiles and languages.')
     args = parser.parse_args()
+    if args.event_template and not args.output:
+        parser.error('--event-template requires a private --output path')
     try:
         value = admit(args.package)
+        if args.event_template:
+            value = event_from_template(wc.load_document(args.event_template), value)
         if args.output:
             wc.write_manifest(args.output, value)
         else:

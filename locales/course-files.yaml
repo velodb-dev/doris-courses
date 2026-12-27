@@ -9,6 +9,10 @@ locales:
     root: doris-course/kk-Cyrl
     catalog: doris-course/kk-Cyrl/catalog.yaml
     ui: doris-course/kk-Cyrl/ui.yaml
+  ru:
+    root: doris-course/ru
+    catalog: doris-course/ru/catalog.yaml
+    ui: doris-course/ru/ui.yaml
 profiles:
 - id: rta-module-1
   modules:

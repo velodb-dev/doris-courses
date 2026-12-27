@@ -1,0 +1,294 @@
+slug: data-warehousing
+title: Хранилища данных на Apache Doris
+status: published
+language: ru
+doris_version: "4.1.3"
+estimated_minutes: 1311
+modules:
+  - slug: introduction
+    id: module-1
+    summary: Познакомьтесь с Apache Doris и выполните первые аналитические запросы к данным о заказах.
+    status: published
+    required: true
+    requirements:
+    - course_read
+    - lab_opened
+    - lab_declared_complete
+    - quiz_passed
+    level: 1
+    order: 1
+    title: Знакомство с Doris и первый анализ заказов
+    course: level1/module01-introduction/course.md
+    lab: level1/module01-introduction/lab01_connect_and_query.ipynb
+    quiz: level1/module01-introduction/quiz01_doris_fundamentals.yaml
+    estimated_minutes: 55
+  - slug: architecture
+    id: module-2
+    summary: Изучите архитектуру Doris и проследите путь данных при записи и чтении.
+    status: published
+    required: true
+    requirements:
+    - course_read
+    - lab_opened
+    - lab_declared_complete
+    - quiz_passed
+    level: 1
+    order: 2
+    title: Архитектура хранения и механизмы записи в Doris
+    course: level1/module02-architecture/course.md
+    lab: level1/module02-architecture/lab02_observe_storage.ipynb
+    quiz: level1/module02-architecture/quiz02_storage_and_write_batches.yaml
+    estimated_minutes: 55
+  - slug: table-design
+    id: module-3
+    summary: Выберите модель таблицы и способ распределения данных с учётом требований к записи и запросам.
+    status: published
+    required: true
+    requirements:
+    - course_read
+    - lab_opened
+    - lab_declared_complete
+    - quiz_passed
+    level: 1
+    order: 3
+    title: Модели таблиц, партиционирование и распределение по бакетам в Doris
+    course: level1/module03-table-design/course.md
+    lab: level1/module03-table-design/lab03_models_and_pruning.ipynb
+    quiz: level1/module03-table-design/quiz03_models_and_data_distribution.yaml
+    estimated_minutes: 60
+    optional:
+      - title: Дополнительная лабораторная работа к модулям 2–3. Пакеты, партиции и профиль запроса
+        path: level1/extensions/extension23_physical_design.ipynb
+  - slug: external-access
+    id: module-4
+    summary: Научитесь запрашивать внешние данные и объединять их с данными из Doris.
+    status: published
+    required: true
+    requirements:
+    - course_read
+    - lab_opened
+    - lab_declared_complete
+    - quiz_passed
+    level: 1
+    order: 4
+    title: Запросы к внешним данным и соединение таблиц озера данных
+    course: level1/module04-external-access/course.md
+    lab: level1/module04-external-access/lab04_query_iceberg.ipynb
+    quiz: level1/module04-external-access/quiz04_internal_files_and_lake_tables.yaml
+    estimated_minutes: 65
+  - slug: ingestion
+    id: module-5
+    summary: Настройте пакетную и потоковую загрузку данных с безопасными повторными попытками.
+    status: published
+    required: true
+    requirements:
+    - course_read
+    - lab_opened
+    - lab_declared_complete
+    - quiz_passed
+    level: 1
+    order: 5
+    title: Пакетная и непрерывная загрузка данных
+    course: level1/module05-ingestion/course.md
+    lab: level1/module05-ingestion/lab05_stream_load.ipynb
+    quiz: level1/module05-ingestion/quiz05_load_methods_and_retry_safety.yaml
+    estimated_minutes: 90
+    optional:
+      - title: Дополнительное чтение. Непрерывная загрузка
+        path: level1/module05-ingestion/optional05_continuous_ingestion.md
+        quiz: level1/module05-ingestion/quiz05_continuous_ingestion.yaml
+      - title: Подробнее о счетах и поступлениях по лицевым счетам WWI
+        path: level1/module05-ingestion/optional05_invoice_and_receipts.md
+      - title: Лабораторная работа 5A. Kafka → Routine Load → Doris
+        path: level1/module05-ingestion/optional05_kafka_routine_load.ipynb
+      - title: Лабораторная работа 5B. MySQL → Flink CDC → Doris
+        path: level1/module05-ingestion/optional05_flink_mysql_cdc.ipynb
+      - title: Дополнительная лабораторная работа к модулям 4–5. Прямые запросы к файлам, пакетная загрузка и подтверждения Group Commit
+        path: level1/extensions/extension45_files_and_group_commit.ipynb
+  - slug: data-quality
+    id: module-6
+    summary: Проверьте схему и качество входных данных и сохраните причины отклонения строк.
+    status: published
+    required: true
+    requirements:
+    - course_read
+    - lab_opened
+    - lab_declared_complete
+    - quiz_passed
+    level: 1
+    order: 6
+    title: Качество данных и проверка схемы
+    course: level1/module06-data-quality/course.md
+    lab: level1/module06-data-quality/lab06_validate_orders.ipynb
+    quiz: level1/module06-data-quality/quiz06_data_quality_and_rejection.yaml
+    estimated_minutes: 70
+  - slug: state-changes
+    id: module-7
+    summary: Обрабатывайте изменения и удаления и восстанавливайте состояние по истории событий.
+    status: published
+    required: true
+    requirements:
+    - course_read
+    - lab_opened
+    - lab_declared_complete
+    - quiz_passed
+    level: 1
+    order: 7
+    title: Обновление и удаление данных, повторное воспроизведение событий
+    course: level1/module07-state-changes/course.md
+    lab: level1/module07-state-changes/lab07_current_state_and_replay.ipynb
+    quiz: level1/module07-state-changes/quiz07_state_changes_and_replay.yaml
+    estimated_minutes: 90
+    optional:
+      - title: Дополнительная лабораторная работа к модулям 6–7. Изменения схемы, удаление при загрузке и выявление конфликтов
+        path: level1/extensions/extension67_schema_and_delete.ipynb
+  - slug: views-materialized-views
+    id: module-8
+    summary: Задайте общую логику расчётов в представлении и проверьте актуальность материализованного результата.
+    status: published
+    required: true
+    requirements:
+    - course_read
+    - lab_opened
+    - lab_declared_complete
+    - quiz_passed
+    level: 2
+    order: 8
+    title: Представления и материализованные представления
+    course: level2/module08-views-materialized-views/course.md
+    lab: level2/module08-views-materialized-views/lab08_views_and_materialized_views.ipynb
+    quiz: level2/module08-views-materialized-views/quiz08_views_and_materialized_views.yaml
+    estimated_minutes: 117
+  - slug: modeling-and-joins
+    id: module-9
+    summary: Смоделируйте факты и измерения и соедините таблицы без потерь и дублирования заказов.
+    status: published
+    required: true
+    requirements:
+    - course_read
+    - lab_opened
+    - lab_declared_complete
+    - quiz_passed
+    level: 2
+    order: 9
+    title: Моделирование хранилища и соединение таблиц
+    course: level2/module09-modeling-and-joins/course.md
+    lab: level2/module09-modeling-and-joins/lab09_modeling_and_joins.ipynb
+    quiz: level2/module09-modeling-and-joins/quiz09_modeling_and_joins.yaml
+    estimated_minutes: 112
+  - slug: metric-processing
+    id: module-10
+    summary: Опишите правила расчёта метрик, подготовьте данные для пользователей и сверьте показатели с исходными записями.
+    status: published
+    required: true
+    requirements:
+    - course_read
+    - lab_opened
+    - lab_declared_complete
+    - quiz_passed
+    level: 2
+    order: 10
+    title: Расчёт и предоставление метрик
+    course: level2/module10-metric-processing/course.md
+    lab: level2/module10-metric-processing/lab10_metric_processing.ipynb
+    quiz: level2/module10-metric-processing/quiz10_metric_processing.yaml
+    estimated_minutes: 146
+  - slug: bi-and-ai
+    id: module-11
+    summary: Опубликуйте метрики для дашбордов и моделей и определите, какие проверки выполняет каждый потребитель.
+    status: published
+    required: true
+    requirements:
+    - course_read
+    - lab_opened
+    - lab_declared_complete
+    - quiz_passed
+    level: 2
+    order: 11
+    title: Интерфейсы для BI и ИИ и границы ответственности
+    course: level2/module11-bi-and-ai/course.md
+    lab: level2/module11-bi-and-ai/lab11_bi_and_ai_delivery.ipynb
+    quiz: level2/module11-bi-and-ai/quiz11_bi_and_ai.yaml
+    estimated_minutes: 120
+  - slug: publishing-permissions-audit
+    id: module-12
+    summary: Выдайте минимально необходимые права через роли и проверьте, кто читал данные.
+    status: published
+    required: true
+    requirements:
+    - course_read
+    - lab_opened
+    - lab_declared_complete
+    - quiz_passed
+    level: 3
+    order: 12
+    title: Публикация, права доступа и аудит
+    course: level3/module12-publishing-permissions-audit/course.md
+    lab: level3/module12-publishing-permissions-audit/lab12_publishing_permissions_audit.ipynb
+    quiz: level3/module12-publishing-permissions-audit/quiz12_publishing_permissions_audit.yaml
+    estimated_minutes: 123
+  - slug: storage-lifecycle
+    id: module-13
+    summary: Управляйте сроком хранения данных по партициям и отработайте восстановление.
+    status: published
+    required: true
+    requirements:
+    - course_read
+    - lab_opened
+    - lab_declared_complete
+    - quiz_passed
+    level: 3
+    order: 13
+    title: Хранение данных и управление их жизненным циклом
+    course: level3/module13-storage-lifecycle/course.md
+    lab: level3/module13-storage-lifecycle/lab13_storage_and_lifecycle.ipynb
+    quiz: level3/module13-storage-lifecycle/quiz13_storage_lifecycle.yaml
+    estimated_minutes: 108
+  - slug: resource-isolation
+    id: module-14
+    summary: Разделите ресурсы между нагрузками и ограничьте выполнение слишком затратных запросов.
+    status: published
+    required: true
+    requirements:
+    - course_read
+    - lab_opened
+    - lab_declared_complete
+    - quiz_passed
+    level: 3
+    order: 14
+    title: Изоляция ресурсов и защита запросов
+    course: level3/module14-resource-isolation/course.md
+    lab: level3/module14-resource-isolation/lab14_resource_isolation.ipynb
+    quiz: level3/module14-resource-isolation/quiz14_resource_isolation.yaml
+    estimated_minutes: 100
+short_title: Хранилища данных
+description: Спроектируйте надёжное аналитическое хранилище. Изучите загрузку и моделирование данных, управление их жизненным циклом и изоляцию ресурсов.
+presentation:
+  theme: purple
+  badge_label: ХРАНИЛИЩА ДАННЫХ
+lab_setup:
+  python_version: '3.12'
+  requirements: requirements.txt
+  supported_platforms:
+  - macos
+  - linux
+  - wsl2
+  guide: README.md
+  dependencies:
+  - Git
+  - Docker Engine или Docker Desktop с Compose v2
+  - Python 3.11 или новее
+  - JupyterLab
+  - Внешние сервисы, указанные в выбранном блокноте
+completion:
+  enabled: true
+  strategy: all_required_modules
+  quiz_credit_policy: preserve_passed
+certificate:
+  enabled: true
+  code: DW
+  template: course_completion
+levels:
+  '1': Основы работы с хранилищем данных
+  '2': Моделирование и предоставление аналитических данных
+  '3': Управление платформой и её эксплуатация

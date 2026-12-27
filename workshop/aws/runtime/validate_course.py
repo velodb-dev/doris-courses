@@ -129,7 +129,9 @@ def valid_selection_report(report, steps, profiles, source_notebooks, *, _langua
     file_package = report.get('content', {}).get('abi') == 'doris-workshop-content-3.0'
     if (profiles == ['rta-module-1'] or file_package) and not _language:
         languages = report.get('language_reports', {})
-        return (report.get('schema_version') == 3 and set(languages) == {'en', 'kk-Cyrl'} and
+        expected = set(source_notebooks) if file_package else {'en', 'kk-Cyrl'}
+        return (report.get('schema_version') == 3 and 'en' in expected and len(expected) >= 2
+                and set(languages) == expected and
                 all(value.get('locale') == locale and value.get('passed') is True and
                     valid_selection_report(value, steps, profiles,
                         source_notebooks[locale] if file_package else source_notebooks, _language=True)

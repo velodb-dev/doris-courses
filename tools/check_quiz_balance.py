@@ -62,7 +62,7 @@ def course_language(path):
             if not isinstance(document, dict):
                 raise ValueError("course language metadata must be a mapping")
             language = document.get("language", "en")
-            if not isinstance(language, str) or language not in {"en", "kk-Cyrl"}:
+            if not isinstance(language, str) or language not in {"en", "kk-Cyrl", "ru"}:
                 raise ValueError("unsupported course language")
             if language != "en" and parent.parent.name != language:
                 raise ValueError("course language must match the native source root")

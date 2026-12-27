@@ -212,8 +212,13 @@ def validate_binding(value):
             or len({registry[tag]['kernel'] for tag in profiles}) != len(profiles)):
         raise ValueError('content: unknown, duplicate or overlapping profiles')
     capabilities = {ABI: CAPABILITIES, FILES_ABI: FILES_CAPABILITIES}.get(value['abi'])
+    # Preserve the original immutable overlay contract. Native files allow
+    # either translation, or both, with English as the canonical source.
+    supported = [['en', 'kk-Cyrl']]
+    if value['abi'] == FILES_ABI:
+        supported += [['en', 'ru'], ['en', 'kk-Cyrl', 'ru'], ['en', 'ru', 'kk-Cyrl']]
     if (capabilities is None or value['capabilities'] != capabilities
-            or not isinstance(locales, list) or locales != ['en', 'kk-Cyrl']
+            or locales not in supported
             or value['default_locale'] not in locales or set(value['locale_digests']) != set(locales)):
         raise ValueError('content: unsupported ABI, profile, capability or language set')
     if not re.fullmatch('[0-9a-f]{40}', value['source_ref']):
@@ -318,7 +323,8 @@ def unpack(archive, destination, expected):
                     raise ValueError('content: invalid archive entry')
                 seen.add(member.name)
                 total += member.size
-            if total > 128 * 1024 * 1024:
+            # File packages store original and rendered trees for each language.
+            if total > (192 if expected['abi'] == FILES_ABI else 128) * 1024 * 1024:
                 raise ValueError('content: archive too large')
             stream.extractall(temporary, filter='data')
         package = verify_tree(temporary, expected)

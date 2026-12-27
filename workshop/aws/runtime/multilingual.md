@@ -3,7 +3,8 @@
 New releases read independently maintained course files from each language tree.
 Use `tools/build_course_files.py` and the private `package.v3.json` release
 (format 3.0.0, ABI `doris-workshop-content-3.0`). English files stay in their
-original roots; Kazakh files mirror them in `doris-course/kk-Cyrl/`.
+original roots. Kazakh and Russian files mirror them in `doris-course/kk-Cyrl/`
+and `doris-course/ru/`.
 Edit those files directly; there are no source-unit overlays or stale-English
 translation gates. The existing v2 runtime/config envelope also supports the
 new ABI with its exact capability set. Historical overlay-v2 packages retain
@@ -16,8 +17,9 @@ on reopen. Unbound native-language Quiz attempts remain self-study; installed
 Quiz bindings use the existing trusted grading/progress boundary.
 
 
-Runtime v2 installs a complete English and Kazakh (`kk-Cyrl`) release before
-learners enter. The `real-time-analytics-complete`, `data-warehousing-complete`
+Runtime v2 installs the languages in the package before learners enter.
+For native course files, choose English with Kazakh (`kk-Cyrl`), Russian
+(`ru`), or both. The `real-time-analytics-complete`, `data-warehousing-complete`
 and `observability-complete` profiles cover all 32 primary modules, nine optional
 or extension materials and the optional Data Warehousing Quiz. They may be
 selected together, in the binding's declared course order. The retained
@@ -28,40 +30,44 @@ or multilingual capability by changing a configuration.
 
 ## Prepare one complete release
 
-Commit the teaching inputs and use the matching builder from that commit:
+Use the same committed revision for all three courses and languages.
+This offline example produces an event, bundle and binding with one learner.
+The template supplies illustrative AWS settings. Replace the account, image,
+domain and timing with your private inputs before live preflight.
 
 ```bash
 SOURCE_REF=$(git rev-parse HEAD)
+BUILD_ROOT=$(mktemp -d)
 python tools/build_course_files.py --source-ref "$SOURCE_REF" \
-  --profile rta-module-1 --locale en --locale kk-Cyrl --output /tmp/rta-content
-python tools/workshop_content.py --package /tmp/rta-content \
-  --output /tmp/rta-content-binding.json
+  --profile real-time-analytics-complete --profile data-warehousing-complete \
+  --profile observability-complete --locale en --locale kk-Cyrl --locale ru \
+  --output "$BUILD_ROOT/teaching"
+python tools/workshop_content.py --package "$BUILD_ROOT/teaching" \
+  --event-template workshop/aws/examples/combined.example.yaml \
+  --output "$BUILD_ROOT/event.json"
+python tools/workshop_config.py validate --config "$BUILD_ROOT/event.json"
+python tools/workshop_runtime.py --config "$BUILD_ROOT/event.json" \
+  --content-package "$BUILD_ROOT/teaching" --output "$BUILD_ROOT/runtime"
+python "$BUILD_ROOT/runtime/host.py" verify --bundle "$BUILD_ROOT/runtime"
 ```
 
-For all three complete courses, replace the profile option with
-`--profile real-time-analytics-complete --profile data-warehousing-complete
---profile observability-complete`. Use that same ordered list for
-`course_profiles` and the generated content binding. The runtime bundles its
-reviewed v2 profile registry, validates every course and exact Notebook
-selection, and keeps identical module IDs in different courses separate.
+The event template supplies the roster and machine settings. The admitted
+package supplies the source revision, ordered profiles, languages and digests.
+Use a base image for this path. To start with **Русский**, add
+`--default-locale ru` to the course-files build. Each learner can also choose
+a language after sign-in. All three languages share the learner's one active
+course environment. A language change opens its own working copy.
+
+For the single-module pilot, use `--profile rta-module-1` alone. Without
+`--event-template`, the content command writes only the binding. Use that
+binding with an existing v2 event only if its profiles and course revision
+match the package.
 
 Optional Markdown is available through the reader; optional Notebooks have the
 same persistent per-language working copies as primary Labs. The optional
 Data Warehousing Quiz uses its own exact source-path and presentation binding.
 It never writes a primary module's receipt or completion credit.
 
-Copy [the v2 configuration example](../examples/multilingual.example.json) to a
-private operational directory. Replace its example account/image/expiry values,
-set `course_ref` to `SOURCE_REF`, and replace the entire `content` object with
-`rta-content-binding.json`. The example's repeated digest values and `f` revision
-are placeholders. They do not identify an installed release or an AWS image.
-
-```bash
-python tools/workshop_config.py validate --config /private/event.json
-python tools/workshop_runtime.py --config /private/event.json \
-  --content-package /tmp/rta-content --output /tmp/rta-runtime
-python /tmp/rta-runtime/host.py verify --bundle /tmp/rta-runtime
-```
 
 For a future private pilot AMI build, prepare fixed inputs with
 `tools/workshop_image.py prepare --config /private/event.json

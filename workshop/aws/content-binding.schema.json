@@ -19,15 +19,32 @@
       "pattern": "^[0-9a-f]{40}$"
     },
     "available_locales": {
-      "const": [
-        "en",
-        "kk-Cyrl"
+      "enum": [
+        [
+          "en",
+          "kk-Cyrl"
+        ],
+        [
+          "en",
+          "ru"
+        ],
+        [
+          "en",
+          "kk-Cyrl",
+          "ru"
+        ],
+        [
+          "en",
+          "ru",
+          "kk-Cyrl"
+        ]
       ]
     },
     "default_locale": {
       "enum": [
         "en",
-        "kk-Cyrl"
+        "kk-Cyrl",
+        "ru"
       ]
     },
     "locale_digests": {
@@ -40,11 +57,14 @@
         "kk-Cyrl": {
           "type": "string",
           "pattern": "^[0-9a-f]{64}$"
+        },
+        "ru": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
         }
       },
       "required": [
-        "en",
-        "kk-Cyrl"
+        "en"
       ],
       "additionalProperties": false
     },
@@ -101,6 +121,12 @@
             "notebook-copies-v1",
             "quiz-presentations-v2"
           ]
+        },
+        "available_locales": {
+          "const": [
+            "en",
+            "kk-Cyrl"
+          ]
         }
       }
     },
@@ -115,6 +141,80 @@
             "notebook-copies-v1",
             "quiz-presentations-v2"
           ]
+        }
+      }
+    }
+  ],
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "available_locales": {
+            "contains": {
+              "const": "kk-Cyrl"
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "locale_digests": {
+            "required": [
+              "kk-Cyrl"
+            ]
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "locale_digests": {
+            "not": {
+              "required": [
+                "kk-Cyrl"
+              ]
+            }
+          },
+          "default_locale": {
+            "not": {
+              "const": "kk-Cyrl"
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "available_locales": {
+            "contains": {
+              "const": "ru"
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "locale_digests": {
+            "required": [
+              "ru"
+            ]
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "locale_digests": {
+            "not": {
+              "required": [
+                "ru"
+              ]
+            }
+          },
+          "default_locale": {
+            "not": {
+              "const": "ru"
+            }
+          }
         }
       }
     }

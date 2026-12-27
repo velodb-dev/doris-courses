@@ -204,7 +204,7 @@ def synchronized(method):
     return run
 
 
-_SOURCE_LOCALES = {'en', 'kk-Cyrl'}
+_SOURCE_LOCALES = {'en', 'kk-Cyrl', 'ru'}
 
 
 def _checked_locale(value):

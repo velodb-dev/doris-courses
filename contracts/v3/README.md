@@ -6,8 +6,8 @@ Format `3.0.0` uses `package.v3.json` and Workshop ABI
 claim support by accepting a changed package filename or capability list.
 
 Authors maintain ordinary Markdown, Notebook, Quiz YAML, course metadata,
-images, code and data under their language's physical course root. The
-one-time migrated Kazakh root is `doris-course/kk-Cyrl/`; English roots retain
+images, code and data under their language's physical course root. The [registry](locales.json) declares English, Kazakh Cyrillic and Russian.
+The localized roots are `doris-course/kk-Cyrl/` and `doris-course/ru/`. English roots retain
 their original paths. No source-unit map, translation overlay, review state,
 English paragraph alignment or target source-text hash is an authoring input.
 
@@ -51,3 +51,8 @@ installed/server-owned grading and actor boundary.
 Historical overlay-v2 artifacts remain supported through their original
 contract and ABI. New course-file releases use their own validator and builder,
 with no dependency on historical translation JSON or the migration tool.
+
+
+Native releases with three languages include both original and projected
+files. The v3 admission and unpacking limit is 192 MiB for the combined tree.
+The 16 MiB per-file bound and the 128 MiB legacy overlay limit remain in force.

@@ -20,7 +20,7 @@ except ModuleNotFoundError:
 def registry():
     path = ROOT / 'locale-registry.json'
     if not path.exists():
-        path = ROOT.parents[1] / 'contracts/v2/locales.json'
+        path = ROOT.parents[1] / 'contracts/v3/locales.json'
     return json.loads(path.read_text())['locales']
 
 
@@ -61,7 +61,8 @@ class InstalledUI:
         if (not isinstance(value, dict) or set(value) != {'schema_version', 'package_digest', 'default_locale', 'dictionaries', 'sha256'}
                 or type(value['schema_version']) is not int or value['schema_version'] != 1
                 or not re.fullmatch('[0-9a-f]{64}', value['package_digest'])
-                or set(value['dictionaries']) != {'en', 'kk-Cyrl'}):
+                or not isinstance(value['dictionaries'], dict)
+                or len(value['dictionaries']) < 2):
             raise ValueError('Invalid installed UI snapshot')
         result = cls(value['dictionaries'], default=value['default_locale'])
         if result.snapshot(value['package_digest']) != value:

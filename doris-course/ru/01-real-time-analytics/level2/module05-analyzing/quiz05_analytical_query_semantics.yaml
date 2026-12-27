@@ -1,0 +1,115 @@
+title: Тест 5. Анализ данных в Apache Doris
+description: Шесть ситуаций по целям модуля помогут проверить навыки анализа. Читайте пояснения и при необходимости меняйте
+  ответы.
+questions:
+- id: table_function_and_tvf
+  type: single_choice
+  objective: Выбирать категорию функции (скалярная, агрегатная, оконная, Table Function или TVF) по входу, выходу и влиянию
+    на число строк.
+  prompt: Запрос A применяет LATERAL VIEW EXPLODE(tags) к таблице событий. Запрос B читает FROM NUMBERS("number" = "4").
+    Что делают функции?
+  options:
+  - id: table_function_and_tvf
+    text: EXPLODE разворачивает входную строку (Table Function), NUMBERS — TVF
+  - id: both_aggregate
+    text: Обе функции агрегатные, поскольку возвращают несколько строк
+  - id: explode_is_tvf
+    text: EXPLODE — это TVF для чтения отношения, а NUMBERS разворачивает теги каждой строки
+  - id: both_scalar
+    text: Обе функции скалярные и выдают по значению на входную строку
+  answer: table_function_and_tvf
+  explanation: EXPLODE создаёт из значения текущей строки ноль или более строк. LATERAL VIEW сохраняет их связь с исходной
+    строкой. NUMBERS, как и S3, сама задаёт отношение в FROM без входной строки. Агрегаты объединяют строки по группам,
+    а скалярные функции дают одно значение на строку.
+- id: where_and_having
+  type: single_choice
+  objective: Задавать набор строк для каждого показателя с помощью условной агрегации, фильтровать входные строки через
+    `WHERE`, а группы через `HAVING`.
+  prompt: Есть строки (store, status, amount) со значениями (A, paid, 60), (A, pending, 70) и (B, paid, 110). Что вернёт
+    запрос с WHERE status = 'paid', GROUP BY store и HAVING SUM(amount) > 100?
+  options:
+  - id: both_with_pending
+    text: A с суммой 130 и B с суммой 110
+  - id: both_paid_only
+    text: A с суммой 60 и B с суммой 110
+  - id: store_a_only
+    text: Только A с суммой 130
+  - id: store_b_only
+    text: Только B с суммой 110
+  answer: store_b_only
+  explanation: До группировки WHERE убирает строку pending. У A остаётся 60, и группа не проходит HAVING. У B сумма 110
+    проходит. HAVING проверяет итог группы, а не отдельный платёж.
+- id: any_value_meaning
+  type: single_choice
+  objective: Применять `ANY_VALUE` только там, где по смыслу группы подходит любое значение из неё.
+  prompt: Отчёт группирует продажи за несколько дней по магазинам. Поле ANY_VALUE(sale_date) назвали latest_sale_date,
+    хотя у каждого магазина есть разные даты. Оправдано ли название?
+  options:
+  - id: last_inserted
+    text: Да, ANY_VALUE возвращает дату последней вставленной в группу строки
+  - id: total_decides
+    text: Да, итоговая выручка группы определяет, какую дату вернёт ANY_VALUE
+  - id: use_max
+    text: Нет, возможна любая дата группы. Нужна MAX(sale_date)
+  - id: group_by_every_date
+    text: Нет, добавьте sale_date в GROUP BY, даже если нужна одна строка на магазин
+  answer: use_max
+  explanation: ANY_VALUE выбирает произвольное значение, отличное от NULL. Для последней даты при одной строке на магазин
+    нужна MAX. Добавление даты в GROUP BY изменит детализацию. ANY_VALUE уместна, если все варианты равнозначны, например
+    после отбора за один день.
+- id: cte_and_missing_dates
+  type: single_choice
+  objective: Давать имя каждому этапу анализа с помощью CTE и указывать детализацию его результата.
+  prompt: CTE daily группирует продажи по датам. В результате есть 1 и 3 июля. За 2 июля продаж нет, строка отсутствует.
+    С чем сравнит 3 июля выражение LAG(revenue) OVER (ORDER BY day) во внешнем запросе?
+  options:
+  - id: generated_zero_row
+    text: С нулевой выручкой за 2 июля, которую CTE подставит за пропущенную дату
+  - id: previous_available_row
+    text: С 1 июля, предыдущей строкой результата CTE
+  - id: null_without_july_2
+    text: С NULL, поскольку LAG ищет строго предыдущий календарный день
+  - id: cte_fills_dates
+    text: Со 2 июля, поскольку CTE с именем daily содержит все дни
+  answer: previous_available_row
+  explanation: CTE даёт имя этапу расчёта, где строка есть только за день с продажами. LAG смещается по строкам в порядке
+    окна. Для сравнения с предыдущим календарным днём нужен календарь и явное правило для дней без продаж.
+- id: rank_and_row_number
+  type: single_choice
+  objective: Выбирать разбиение на окна, порядок строк, границы рамки и функции ранжирования для поиска предыдущего значения,
+    расчёта нарастающего итога и определения мест.
+  prompt: За один день выручка East и West равна 100, у North она равна 80. Что получит North для ROW_NUMBER() OVER (PARTITION
+    BY event_date ORDER BY revenue DESC, region) и RANK() OVER (PARTITION BY event_date ORDER BY revenue DESC)?
+  options:
+  - id: three_and_three
+    text: ROW_NUMBER даст 3, а RANK после двух первых мест тоже даст 3
+  - id: three_and_two
+    text: ROW_NUMBER даст 3, а RANK — следующее после первого место 2
+  - id: two_and_two
+    text: Обе функции дадут 2, так как два региона делят первое место
+  - id: one_and_one
+    text: Обе дадут 1, ведь у каждого региона своя оконная группа
+  answer: three_and_three
+  explanation: ROW_NUMBER нумерует все строки, при равенстве сумм учитывая region. East получает 1, West — 2, North —
+    3. RANK даёт 1, 1 и 3, пропуская занятые позиции. DENSE_RANK дал бы North место 2. Окно общее для всех регионов за
+    день.
+- id: reusable_logic
+  type: single_choice
+  objective: Выбирать между встроенными функциями, лямбда-выражениями, функциями-псевдонимами (Alias Functions) и пользовательскими
+    функциями для повторного использования нужной логики.
+  prompt: Нужно удвоить элементы массива в одном запросе, дать имя переиспользуемому выражению из встроенных SQL-функций
+    и вызвать внешний алгоритм на Java. Что выбрать по порядку?
+  options:
+  - id: lambda_alias_udf
+    text: Лямбда-выражение в ARRAY_MAP, Alias Function и Java UDF
+  - id: all_java_udf
+    text: Для каждой задачи отдельную Java UDF с развёртыванием JAR на BE
+  - id: lambda_registers
+    text: Одну лямбду, которая зарегистрируется как функция для всех запросов
+  - id: cte_permanent
+    text: CTE для постоянной регистрации выражения и лямбду для Java-кода
+  answer: lambda_alias_udf
+  explanation: Лямбда передаёт логику обработки элемента функции высшего порядка ARRAY_MAP в данном запросе. Alias Function
+    даёт SQL-выражению постоянное имя. Развёртывание Java UDF требуется только для внешнего алгоритма. Лямбда ничего не
+    регистрирует, а CTE действует в пределах одной команды.
+passing_score_percent: 80

@@ -1,0 +1,118 @@
+title: Тест 7. Обновление и удаление данных в Apache Doris
+description: Шесть практических ситуаций охватывают цели модуля. Прочитайте пояснения и при необходимости исправьте ответы.
+questions:
+- id: merge_staged_changes
+  type: single_choice
+  objective: Выбирать полную вставку с обновлением строки, частичное обновление столбцов, SQL-команду `UPDATE` или `MERGE
+    INTO` с учётом формата изменений и того, за какие данные отвечает их источник.
+  prompt: В промежуточной таблице на каждый order_id есть одна строка с change_type UPSERT или DELETE. Часть заказов уже
+    есть в целевой таблице Unique Key. Как одной командой обновить совпавшие UPSERT, удалить совпавшие DELETE и вставить
+    новые UPSERT?
+  options:
+  - id: merge_into
+    text: MERGE INTO с ветвями WHEN MATCHED и WHEN NOT MATCHED по типам изменений
+  - id: sql_update
+    text: UPDATE с условием WHERE для всех поступивших идентификаторов
+  - id: insert_rows
+    text: Обычный INSERT промежуточных строк, который удалит заказы с пометкой DELETE
+  - id: partial_update
+    text: Частичное обновление только столбца change_type
+  answer: merge_into
+  explanation: MERGE INTO сопоставляет изменения с целью и выбирает действие по совпадению и типу. UPDATE меняет только
+    существующие строки, INSERT добавляет или заменяет их, а запись change_type лишь сохраняет признак. Сначала проверьте
+    уникальность order_id в источнике. Несколько исходных строк для одной целевой дают неопределённый результат.
+- id: sequence_order
+  type: single_choice
+  objective: Использовать столбец Sequence, чтобы итоговое состояние определялось порядком изменений в источнике независимо
+    от порядка их поступления.
+  prompt: В package_status с Unique Key по package_id столбец source_version назначен Sequence. Для посылки 41 пришли
+    полные записи in_transit версии 8, delivered версии 10 и запоздалая in_transit версии 9. Что покажет запрос?
+  options:
+  - id: last_arrival_wins
+    text: Одну строку in_transit версии 9, поступившую последней
+  - id: three_rows
+    text: Все три поступившие строки
+  - id: first_record_wins
+    text: Одну строку in_transit версии 8, поступившую первой
+  - id: highest_sequence_wins
+    text: Одну строку delivered с наибольшей версией 10
+  answer: highest_sequence_wins
+  explanation: Sequence задаёт порядок состояний одного ключа по версии источника. Версия 9 не вытеснит 10. Unique Key
+    показывает одно текущее состояние. Имени столбца недостаточно, нужно свойство function_column.sequence_col.
+- id: omitted_columns
+  type: single_choice
+  objective: Предсказывать, что произойдёт с пропущенными столбцами при полной и частичной записи, и отличать пропуск
+    от явного `NULL`.
+  prompt: В двух копиях существующей строки Unique Key заданы balance 75.00 и note 'verified'. У balance есть DEFAULT
+    '0.00', note допускает NULL без значения по умолчанию. Первую копию заменяют целиком, вторую обновляют частично. Передают
+    только ключ и status. Каков результат?
+  options:
+  - id: both_retain
+    text: В обеих останутся 75.00 и verified, поскольку поля не переданы
+  - id: both_use_defaults
+    text: В обеих будут 0.00 и NULL из-за пропуска полей
+  - id: full_row_defaults_partial_retains
+    text: При полной замене будут 0.00 и NULL, при частичной останутся 75.00 и verified
+  - id: full_row_retains_partial_defaults
+    text: При полной замене останутся 75.00 и verified, при частичной будут 0.00 и NULL
+  answer: full_row_defaults_partial_retains
+  explanation: При полной замене пропущенные столбцы получают значение по умолчанию или NULL. Частичное обновление сохраняет
+    прежние значения. Явный NULL отличается от пропуска. Для нового ключа прежней строки нет, поэтому нужна отдельная
+    политика.
+- id: identify_deleted_rows
+  type: single_choice
+  objective: Выбирать `DELETE` с предикатом или признак удаления Delete Sign в зависимости от способа определения удаляемых
+    строк.
+  prompt: В пакете CDC пришли ключи удалённых клиентов для таблицы Unique Key. Отдельно нужно убрать строки с категорией
+    test. Как выполнить обе задачи?
+  options:
+  - id: delete_sign_and_predicate
+    text: Загрузить ключи CDC с Delete Sign, а для категории test выполнить DELETE с условием
+  - id: truncate_both
+    text: В обоих случаях применить TRUNCATE PARTITION
+  - id: partial_update_null
+    text: Присвоить ключам CDC значение NULL, для тестовых строк применить UPDATE
+  - id: upsert_and_overwrite
+    text: Обычная вставка с обновлением для ключей CDC и INSERT OVERWRITE тестовых строк
+  answer: delete_sign_and_predicate
+  explanation: Для удаления по поступившим ключам используют скрытый признак __DORIS_DELETE_SIGN__ = 1 при загрузке. Удаление
+    по условию выполняет DELETE. NULL и обычная вставка сохраняют состояние, перезапись тестовыми строками оставит именно
+    их, а TRUNCATE очищает целые партиции.
+- id: replace_partition
+  type: single_choice
+  objective: Выбирать `TRUNCATE` или `INSERT OVERWRITE` для очистки или замены целой партиции.
+  prompt: Нужно пересобрать одну дневную партицию по полному набору исправленных данных. Читатели должны видеть прежний
+    вариант до публикации нового без промежутка с пустой партицией. Что выбрать?
+  options:
+  - id: truncate_then_insert
+    text: Сначала TRUNCATE партиции, потом отдельный INSERT INTO
+  - id: insert_into
+    text: INSERT INTO существующей партиции с заменой строк с теми же значениями
+  - id: delete_then_load
+    text: Удалить старые строки дня командой DELETE и загрузить исправления отдельно
+  - id: insert_overwrite
+    text: INSERT OVERWRITE только для этой партиции с полным исправленным набором
+  answer: insert_overwrite
+  explanation: INSERT OVERWRITE готовит замену и атомарно переключает партицию. После отдельной очистки или удаления день
+    некоторое время пуст. Обычный INSERT INTO в Duplicate Key добавит строки. В работе можно увидеть состояние до и после,
+    а атомарность гарантируется документацией.
+- id: visibility_and_cleanup
+  type: single_choice
+  objective: Различать момент, когда опубликованное изменение становится видимым, и последующую физическую очистку при
+    компакции.
+  prompt: В таблице Unique Key с Merge-on-Write удаление опубликовано. Новый SELECT уже не возвращает ключ, но место на
+    диске не освободилось. Что это означает?
+  options:
+  - id: deletion_failed
+    text: Удаление не удалось, ведь до освобождения байтов строка должна быть видна
+  - id: visible_now_cleanup_later
+    text: Удаление уже видно, а место может освободиться при последующей компакции
+  - id: query_compacted
+    text: SELECT сам выполнил компакцию, чтобы скрыть строку, теперь освободится место
+  - id: same_object
+    text: Столбец Delete Sign и битовая карта удаления — один объект, поэтому место остаётся занятым
+  answer: visible_now_cleanup_later
+  explanation: Новые запросы исключают удалённый ключ сразу после публикации. Старые данные могут лежать на диске, пока
+    фоновая компакция не перепишет наборы строк. SELECT не запускает компакцию. Входной Delete Sign и внутренняя битовая
+    карта удалений Merge-on-Write выполняют разные задачи.
+passing_score_percent: 80

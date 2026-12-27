@@ -14,7 +14,7 @@ def archive(*, offline=False):
     shared = {'workshop_messages.py': ROOT.parents[1] / 'doris-course/common/doris_labkit/messages.py',
               'ui.en.json': ROOT.parents[1] / 'locales/ui.en.json',
               'ui.contract.json': ROOT.parents[1] / 'locales/ui.contract.json',
-              'locale-registry.json': ROOT.parents[1] / 'contracts/v2/locales.json'}
+              'locale-registry.json': ROOT.parents[1] / 'contracts/v3/locales.json'}
     output = io.BytesIO()
     with tarfile.open(fileobj=output, mode='w') as tar:
         for name in sorted((*names, *shared)):

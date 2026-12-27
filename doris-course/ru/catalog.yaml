@@ -1,0 +1,8 @@
+schema_version: 1
+title: Курсы по Apache Doris
+description: Бесплатные практические курсы по аналитике в реальном времени, хранилищам данных и наблюдаемости с Apache Doris.
+courses:
+- doris-course/ru/01-real-time-analytics/course.yaml
+- doris-course/ru/02-data-warehousing/course.yaml
+- doris-course/ru/03-observability/course.yaml
+programs: []

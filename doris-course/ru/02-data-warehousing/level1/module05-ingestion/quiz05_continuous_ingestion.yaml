@@ -1,0 +1,114 @@
+title: Дополнительный тест 5. Непрерывная загрузка данных
+description: Шесть вопросов с одним верным ответом. Подключаться к базе данных не нужно. После проверки ответа вы увидите
+  пояснение.
+questions:
+- id: progress_or_version
+  type: single_choice
+  objective: Объяснять, зачем заданию непрерывной загрузки собственная позиция чтения и чем она отличается от версии из
+    бизнес-системы.
+  prompt: Routine Load читает одну партицию Kafka. На смещении 120 пришёл заказ 701 со статусом DELIVERED версии 4. На
+    смещении 121 запоздал статус PAID версии 2 того же заказа. Что определяют эти числа?
+  options:
+  - id: offsets_resume_versions_decide
+    text: Смещение задаёт точку продолжения, а по версиям статус остаётся DELIVERED
+  - id: later_offset_wins
+    text: Побеждает большее смещение, поэтому статус заказа 701 изменится на PAID как последний прочитанный
+  - id: version_is_the_resume_point
+    text: Большая версия задаёт точку продолжения после перезапуска, поэтому чтение начнётся со смещения 4
+  - id: offset_orders_partitions
+    text: Смещения определяют порядок этих событий относительно событий во всех остальных партициях топика
+  answer: offsets_resume_versions_decide
+  explanation: Смещение указывает позицию потребителя внутри одной партиции. По нему можно возобновить чтение. Бизнес-версия
+    определяет новизну состояния заказа. Прочитанное позже событие PAID старше DELIVERED и не должно отменять доставку.
+- id: pause_resume_or_stop
+  type: single_choice
+  objective: Проверять состояние и ход выполнения Routine Load и выбирать, когда приостановить, возобновить или остановить
+    задание.
+  prompt: На час проверки таблицы нужно приостановить Routine Load, а затем продолжить без повторной загрузки сообщений.
+    Какие команды выполнить?
+  options:
+  - id: pause_then_resume
+    text: Сейчас PAUSE ROUTINE LOAD, через час RESUME ROUTINE LOAD
+  - id: stop_then_recreate
+    text: Сейчас STOP ROUTINE LOAD, затем создать задание заново с OFFSET_BEGINNING
+  - id: stop_then_resume
+    text: Сейчас STOP ROUTINE LOAD, через час RESUME ROUTINE LOAD с продолжением от сохранённой позиции
+  - id: pause_then_recreate
+    text: Сейчас PAUSE ROUTINE LOAD, затем удалить задание и заново создать его с OFFSET_END
+  answer: pause_then_resume
+  explanation: После PAUSE сохраняется прогресс. RESUME продолжает с нужного места. STOP окончательно завершает задание.
+    Новое задание с OFFSET_BEGINNING повторит старые сообщения, а с OFFSET_END пропустит всё, что поступило за час.
+- id: what_a_savepoint_keeps
+  type: single_choice
+  objective: Объяснять переход конвейера CDC от снимка к потоку изменений и содержимое контрольных точек (checkpoint)
+    и точек сохранения (savepoint).
+  prompt: Задание Flink CDC началось со снимка таблицы MySQL. Его остановили с сохранением savepoint и через час восстановили.
+    MySQL всё это время менялась. Как догнать источник без пропусков и дублей?
+  options:
+  - id: position_state_and_binlog
+    text: Нужны позиция binlog и состояние операторов из savepoint, а также сохранившиеся события binlog
+  - id: snapshot_again
+    text: Снять новый снимок при восстановлении и позволить Doris выбрать последнюю строку для каждого ключа
+  - id: master_status
+    text: Прочитать SHOW MASTER STATUS в MySQL, чтобы узнать позицию, до которой задание успело дойти перед остановкой
+  - id: latest_update_time
+    text: Взять время последнего обновления в таблице Doris и по нему определить новые события в binlog
+  answer: position_state_and_binlog
+  explanation: Savepoint хранит позицию чтения и состояние операторов. Для продолжения нужны события журнала с этой позиции.
+    Новый снимок не передаст удаления за время паузы. SHOW MASTER STATUS отражает запись в журнал. Времена могут совпадать,
+    а у удалённых строк время не сохраняется.
+- id: where_a_new_job_starts
+  type: single_choice
+  objective: Выбирать начальную позицию чтения для нового непрерывного задания — с начала, с текущего момента или с сохранённой
+    позиции.
+  prompt: В новую таблицу Doris должны попасть все существующие заказы MySQL и все дальнейшие изменения. Как запустить
+    Flink CDC?
+  options:
+  - id: initial_snapshot_then_binlog
+    text: scan.startup.mode = initial для снимка и последующего чтения binlog
+  - id: latest_offset
+    text: scan.startup.mode = latest-offset для чтения из binlog изменений после запуска
+  - id: timestamp_of_oldest_order
+    text: scan.startup.mode = timestamp со временем создания самого старого заказа в MySQL
+  - id: export_then_latest_offset
+    text: Выгрузить данные один раз и через час после выгрузки запустить задание с latest-offset
+  answer: initial_snapshot_then_binlog
+  explanation: initial сначала читает имеющиеся строки, затем переходит к журналу. latest-offset не захватит неизменившиеся
+    строки. timestamp читает только binlog, который редко охватывает всю историю. Час между выгрузкой и запуском latest-offset
+    останется без учёта.
+- id: deletes_reach_doris
+  type: single_choice
+  objective: Объяснять, как удаление в исходной базе отражается в таблице Unique Key в Doris.
+  prompt: В MySQL удалили заказ. Flink CDC передаёт данные в таблицу Unique Key в Doris. Когда заказ исчезнет из Doris?
+  options:
+  - id: connector_sends_delete
+    text: Когда коннектор с включённым sink.enable-delete передаст строку с признаком удаления
+  - id: nightly_cleanup
+    text: Только при ночной очистке, поскольку задание передаёт исключительно вставки и обновления
+  - id: next_snapshot
+    text: При следующем снимке, который по умолчанию заново читает всю таблицу MySQL каждый день
+  - id: compaction_removes_keys
+    text: При компакции, которая удаляет ключи, исчезнувшие в исходной таблице
+  answer: connector_sends_delete
+  explanation: Удаление попадает в binlog и передаётся через CDC. При sink.enable-delete коннектор Doris выставляет признак
+    удаления, и ключ исчезает из видимых данных. Снимок читается однократно при запуске. Компакция лишь переупорядочивает
+    файлы.
+- id: files_found_by_name
+  type: single_choice
+  objective: Объяснять, как задание непрерывной загрузки обнаруживает новые файлы и почему пропускает поздно поступивший
+    файл с более ранним именем.
+  prompt: Задание непрерывной загрузки файлов обработало orders-007.parquet. Затем с опозданием поступил orders-006.parquet,
+    а за ним orders-008.parquet. Что загрузится?
+  options:
+  - id: only_008
+    text: Только orders-008. Имя orders-006 предшествует сохранённой позиции
+  - id: both_by_arrival
+    text: Оба в порядке поступления, поскольку задание отслеживает появление любого нового файла
+  - id: only_006
+    text: Только orders-006, поскольку задание сначала возвращается за пропущенными именами
+  - id: neither_without_insert
+    text: Ничего, пока оператор не выполнит INSERT INTO SELECT этого задания вручную
+  answer: only_008
+  explanation: Задание само продолжает выполнять INSERT INTO SELECT и выбирает имена, следующие по сортировке за последним
+    загруженным. Время появления не учитывается. Для orders-006 нужна отдельная загрузка.
+passing_score_percent: 80

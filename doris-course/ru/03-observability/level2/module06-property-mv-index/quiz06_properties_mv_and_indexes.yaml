@@ -1,0 +1,112 @@
+title: Тест 6. Свойства таблиц, материализованные представления и индексы
+description: Шесть вопросов о свойствах хранения, корректном сравнении сжатия, текстовом поиске по инвертированному индексу,
+  счётчиках Query Profile и применимости синхронных материализованных представлений.
+questions:
+- id: read_missing_compression
+  type: single_choice
+  objective: Определить по выводу `SHOW CREATE TABLE` параметры хранения таблицы, включая не указанные явно.
+  prompt: Экспортёр создаёт otel_logs с "compression" = "zstd", но в SHOW CREATE TABLE otel_logs на Doris 4.1.3 нет строки
+    compression. Какой вывод верен?
+  options:
+  - id: default_omitted
+    text: Используется ZSTD. SHOW CREATE TABLE опускает значения по умолчанию, а в версии 4.x это ZSTD
+  - id: lz4f_default
+    text: Применяется стандартный LZ4F, поскольку Doris проигнорировала свойство, заданное экспортёром
+  - id: uncompressed
+    text: Таблица хранится без сжатия, поскольку отсутствующее в SHOW CREATE TABLE свойство не задано
+  - id: per_partition
+    text: У каждой партиции свой алгоритм сжатия, который нужно смотреть через SHOW PARTITIONS
+  answer: default_omitted
+  explanation: В Doris 4.x значение по умолчанию — ZSTD. Экспортёр задал именно его, поэтому свойство не показано. Отсутствие
+    строки не означает отключения сжатия. Алгоритм задаётся для всей таблицы при создании.
+- id: fair_compression_test
+  type: single_choice
+  objective: Спланировать сравнение алгоритмов сжатия, при котором меняется только алгоритм.
+  prompt: Как сравнить расход диска при сжатии учебных логов LZ4 и ZSTD, изолировав влияние алгоритма?
+  options:
+  - id: same_rows_once
+    text: Создать две таблицы, отличающиеся лишь сжатием, загрузить одни строки за один раз и дождаться отчётов BE
+  - id: copy_vs_original
+    text: Скопировать otel_logs в новую таблицу LZ4 и сразу после INSERT сравнить размеры копии и оригинала
+  - id: query_speed
+    text: Запустить одинаковый запрос к LZ4 и ZSTD и считать более быструю таблицу меньшей
+  - id: alter_before_after
+    text: Изменить сжатие otel_logs на LZ4 через ALTER и сравнить вывод SHOW DATA до и после
+  answer: same_rows_once
+  explanation: Уравняйте данные, схему размещения и загрузку. Дождитесь отчётов BE, обычно около минуты. Сразу после INSERT
+    размер ещё может быть нулевым. В otel_logs есть индексы и следы тысяч мелких загрузок. Время запроса не измеряет объём.
+    В Doris 4.1.3 ALTER для смены сжатия отклоняется.
+- id: match_phrase_tokens
+  type: single_choice
+  objective: Объяснить, как инвертированный индекс текстового столбца обрабатывает условия `MATCH_ANY`, `MATCH_ALL` и
+    `MATCH_PHRASE`.
+  prompt: Индекс idx_body использует анализатор unicode с lower_case и support_phrase. Как найти строку доступа "POST
+    /api/checkout?currencyCode=USD HTTP/1.1" 500?
+  options:
+  - id: two_short_phrases
+    text: body MATCH_PHRASE 'post api checkout' AND body MATCH_PHRASE 'http 1.1 500'
+  - id: one_long_phrase
+    text: body MATCH_PHRASE 'POST /api/checkout HTTP/1.1 500', повторяющее слова строки
+  - id: like_lowercase
+    text: body LIKE '%post /api/checkout%' AND body LIKE '%HTTP/1.1" 500%'
+  - id: match_all_currency
+    text: body MATCH_ALL 'checkout currency 500', с поиском всех слов в строке
+  answer: two_short_phrases
+  explanation: Анализатор выделяет токены post, api, checkout, currencycode, usd, http, 1.1 и 500. Внутри каждой короткой
+    фразы соблюдается порядок и соседство. Длинную фразу разрывают currencycode и usd. LIKE читает строки и различает
+    post и POST. Для MATCH_ALL не хватает отдельного слова currency.
+- id: read_scan_counters
+  type: single_choice
+  objective: Интерпретировать счётчики строк в профиле запроса с учётом ограничений этих данных.
+  prompt: При поиске сбоев оформления без индекса профиль показывает RowsExprPredFiltered 79 840 и RowsRead 27. С индексом
+    — RowsInvertedIndexFiltered 79 840 и RowsRead 27. Что это подтверждает?
+  options:
+  - id: read_every_body
+    text: Без индекса для поиска 27 строк читались все body. Индекс позволил пропустить 79 840 до чтения
+  - id: speedup_ratio
+    text: Индекс ускорил запрос примерно в 3000 раз, согласно отношению числа пропущенных строк к прочитанным
+  - id: zone_maps
+    text: В обоих случаях 79 840 строк отбросили зональные карты body, а индекс лишь посчитал их
+  - id: every_search
+    text: Теперь при любом поиске в otel_logs до чтения будет пропущено ровно 79 840 строк
+  answer: read_every_body
+  explanation: Счётчики показывают этап исключения строк. Без индекса текст прочитан, разобран и отброшен выражением.
+    С индексом эти строки не читались. Это не замер времени. Минимум и максимум страницы или сегмента не исключают отдельные
+    слова, что подтверждает RowsStatsFiltered 0. Другой поиск даст другие числа.
+- id: view_lifecycle
+  type: single_choice
+  objective: Объяснить, как создаётся, обновляется и хранится синхронное материализованное представление.
+  prompt: Только что завершилась команда CREATE MATERIALIZED VIEW server_minutes_mv для otel_traces. Как работает это
+    представление?
+  options:
+  - id: job_then_loads
+    text: Задание построит его по существующим строкам. Затем каждая загрузка обновит его в своей транзакции
+  - id: ready_at_return
+    text: Все старые строки уже учтены, поскольку CREATE ждёт полного построения представления
+  - id: scheduled_refresh
+    text: Doris пересчитывает его каждые десять минут, как задание экспортёра для графа сервисов
+  - id: separate_table
+    text: Это отдельная таблица, которую в FROM обязательно указывать вместо otel_traces
+  answer: job_then_loads
+  explanation: CREATE возвращается после принятия определения. Дождитесь FINISHED в SHOW ALTER TABLE MATERIALIZED VIEW.
+    Затем представление обновляется синхронно с каждой загрузкой. Обновление по расписанию относится к асинхронным представлениям.
+    Синхронное хранится как индекс таблицы с AGG_KEYS в DESC ... ALL. В запросах указывают исходную таблицу.
+- id: predict_view_rewrite
+  type: single_choice
+  objective: Предсказать, сможет ли Doris выполнить запрос по материализованному представлению.
+  prompt: В server_minutes_mv серверные спаны сгруппированы по date_trunc(end_time, 'minute') и service_name, сохранены
+    COUNT и SUM. Какой запрос Doris может выполнить по этому представлению?
+  options:
+  - id: coarser_grain
+    text: Число серверных спанов по сервисам за 30 минут с фильтром по date_trunc(end_time, 'minute')
+  - id: raw_end_time
+    text: Число серверных спанов по сервисам за 30 минут с условием end_time >= UTC_TIMESTAMP() - INTERVAL 30 MINUTE
+  - id: all_spans
+    text: Число всех спанов по сервисам и минутам, включая клиентские и внутренние
+  - id: max_duration
+    text: Самый долгий серверный спан для каждого сервиса и минуты через MAX(duration)
+  answer: coarser_grain
+  explanation: Первый фильтр использует сохранённое выражение, а минутные итоги можно сложить по сервису. Исходного end_time
+    в представлении нет. Сохраняются только серверные спаны, а по суммам и количествам нельзя восстановить максимальную
+    длительность.
+passing_score_percent: 80

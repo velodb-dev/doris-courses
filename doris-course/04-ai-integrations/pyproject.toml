@@ -11,7 +11,7 @@ dependencies = [
   "doris-mcp-server==1.0.0",
   "ipykernel==6.29.5",
   "ipywidgets>=8.1,<9",
-  "jupyterlab==4.4.10",
+  "jupyterlab==4.5.11",
   "mcp==2.0.1",
   "nbformat==5.10.4",
   "pandas==2.2.3",

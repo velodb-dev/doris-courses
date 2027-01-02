@@ -21,7 +21,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-extensions = ["pyarrow==19.0.1"]
+extensions = ["pyarrow==23.0.1"]
 
 [tool.setuptools.packages.find]
 include = ["dw_course*"]
